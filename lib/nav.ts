@@ -69,7 +69,16 @@ export const ADMIN_NAV: NavSection[] = [
         label: 'Transactions & Recon',
         children: [
           { href: '/admin/transactions', label: 'Global Ledger' },
+          { href: '/admin/transactions/stalled', label: 'Stalled Multi-Rail Queue' },
           { href: '/admin/reconciliation', label: 'Reconciliation Desk' },
+        ],
+      },
+      {
+        id: 'nav-crypto-desk',
+        icon: 'ti-coin',
+        label: 'Crypto & Custody',
+        children: [
+          { href: '/admin/crypto', label: 'Networks & Addresses' },
         ],
       },
       {

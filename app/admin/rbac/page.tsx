@@ -195,15 +195,36 @@ export default function AdminRBACPage() {
     }
 
     const nextVal = !currentPerms[permCode];
-    setRolePermissions((prev) => ({
-      ...prev,
-      [selectedRoleCode]: {
-        ...(prev[selectedRoleCode] || {}),
-        [permCode]: nextVal,
-      },
-    }));
-
-    toast('success', `Permission ${permCode} ${nextVal ? 'granted to' : 'revoked from'} ${selectedRole.name}`);
+    api
+      .post(`/admin/rbac/roles/${encodeURIComponent(selectedRoleCode)}/permissions`, {
+        permission: permCode,
+        grant: nextVal,
+      })
+      .then(() => {
+        setRolePermissions((prev) => ({
+          ...prev,
+          [selectedRoleCode]: {
+            ...(prev[selectedRoleCode] || {}),
+            [permCode]: nextVal,
+          },
+        }));
+        toast('success', `Permission ${permCode} ${nextVal ? 'granted to' : 'revoked from'} ${selectedRole.name}`);
+      })
+      .catch((err: any) => {
+        const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+        if (allowMock) {
+          setRolePermissions((prev) => ({
+            ...prev,
+            [selectedRoleCode]: {
+              ...(prev[selectedRoleCode] || {}),
+              [permCode]: nextVal,
+            },
+          }));
+          toast('success', `Permission ${permCode} ${nextVal ? 'granted to' : 'revoked from'} ${selectedRole.name}`);
+        } else {
+          toast('error', err?.payload?.error || err?.message || 'Failed to update permission');
+        }
+      });
   };
 
   const handleBulkCategoryToggle = (category: string, grant: boolean) => {

@@ -63,13 +63,35 @@ export default function AdminObservabilityPage() {
     e.preventDefault();
     if (!resolveTarget) return;
 
-    setErrors((prev) =>
-      (prev || []).filter((item) => (item.id || item.error_code) !== (resolveTarget.id || resolveTarget.error_code))
-    );
+    const errorId = resolveTarget.id || resolveTarget.error_id;
 
-    toast('success', `Exception ${resolveTarget.error_code || 'trace'} marked resolved`);
-    setResolveTarget(null);
-    setResolveNotes('');
+    api
+      .post(`/admin/observability/errors/${encodeURIComponent(errorId)}/status`, {
+        status: 'resolved',
+        note: resolveNotes.trim() || 'Resolved by ops admin',
+      })
+      .then(() => {
+        setErrors((prev) =>
+          (prev || []).filter((item) => (item.id || item.error_code) !== (resolveTarget.id || resolveTarget.error_code))
+        );
+        toast('success', `Exception ${resolveTarget.error_code || 'trace'} marked resolved`);
+        setResolveTarget(null);
+        setResolveNotes('');
+        loadObservability();
+      })
+      .catch((err: any) => {
+        const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+        if (allowMock) {
+          setErrors((prev) =>
+            (prev || []).filter((item) => (item.id || item.error_code) !== (resolveTarget.id || resolveTarget.error_code))
+          );
+          toast('success', `Exception ${resolveTarget.error_code || 'trace'} marked resolved (mock mode)`);
+          setResolveTarget(null);
+          setResolveNotes('');
+        } else {
+          toast('error', err?.payload?.error || err?.message || 'Failed to resolve error exception');
+        }
+      });
   };
 
   return (

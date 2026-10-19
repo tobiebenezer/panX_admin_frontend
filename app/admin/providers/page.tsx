@@ -63,8 +63,8 @@ export default function AdminProvidersPage() {
   // Manual Failover Modal
   const [failoverModalOpen, setFailoverModalOpen] = useState(false);
   const [failoverLayer, setFailoverLayer] = useState('Outbound NGN Payouts');
-  const [fromProvider, setFromProvider] = useState('Flutterwave');
-  const [toProvider, setToProvider] = useState('Providus Bank / Interswitch');
+  const [fromProvider, setFromProvider] = useState('Fincra Direct Rail');
+  const [toProvider, setToProvider] = useState('Providus Direct NIP');
   const [failoverReason, setFailoverReason] = useState('High latency & 504 gateway timeouts on primary rail');
 
   const [runningHealth, setRunningHealth] = useState(false);
@@ -101,27 +101,38 @@ export default function AdminProvidersPage() {
   );
 
   const DEFAULT_PROVIDERS = [
-    { id: 'PRV-01', display_name: 'Flutterwave', layer: 'payouts_ngn', status: 'degraded', health_status: 'degraded', avg_latency_ms: 480, success_rate: 98.8 },
-    { id: 'PRV-02', display_name: 'Providus Bank NIP Rail', layer: 'payouts_ngn', status: 'healthy', health_status: 'healthy', avg_latency_ms: 120, success_rate: 99.8 },
+    { id: 'PRV-01', display_name: 'Quidax Custody', layer: 'crypto_custody', status: 'healthy', health_status: 'healthy', avg_latency_ms: 115, success_rate: 99.9 },
+    { id: 'PRV-02', display_name: 'Fincra Core Engine', layer: 'fx_and_payouts', status: 'healthy', health_status: 'healthy', avg_latency_ms: 120, success_rate: 99.8 },
     { id: 'PRV-03', display_name: 'DriveWealth LLC', layer: 'equities_brokerage', status: 'healthy', health_status: 'healthy', avg_latency_ms: 142, success_rate: 99.9 },
-    { id: 'PRV-04', display_name: 'YellowCard Custody', layer: 'crypto_fx', status: 'healthy', health_status: 'healthy', avg_latency_ms: 210, success_rate: 99.7 },
-    { id: 'PRV-05', display_name: 'Smile Identity', layer: 'biometrics_kyc', status: 'healthy', health_status: 'healthy', avg_latency_ms: 195, success_rate: 99.5 },
+    { id: 'PRV-04', display_name: 'Verto Cross-Border', layer: 'fx_corridor', status: 'healthy', health_status: 'healthy', avg_latency_ms: 210, success_rate: 99.7 },
+    { id: 'PRV-05', display_name: 'Smile Identity / NIBSS', layer: 'biometrics_kyc', status: 'healthy', health_status: 'healthy', avg_latency_ms: 195, success_rate: 99.5 },
     { id: 'PRV-06', display_name: 'CSCS Depository', layer: 'domestic_custody', status: 'healthy', health_status: 'healthy', avg_latency_ms: 180, success_rate: 100.0 },
   ];
 
   const loadHealth = useCallback(() => {
-    api
-      .get('/admin/providers/health')
-      .then((data) => {
-        const items = listOf(data, 'providers', 'items');
-        setMetricRows(items.length > 0 ? items : DEFAULT_PROVIDERS);
+    Promise.all([
+      api.get('/admin/providers/health').catch(() => null),
+      api.get('/admin/providers/control-health').catch(() => null),
+    ])
+      .then(([healthRes, controlRes]) => {
+        const items = listOf(healthRes, 'providers', 'items');
+        const controlItems = listOf(controlRes, 'items', 'providers');
+        const merged = items.length > 0 ? items : (controlItems.length > 0 ? controlItems : []);
+        const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+        setMetricRows(merged.length > 0 ? merged : (allowMock ? DEFAULT_PROVIDERS : []));
         setErrors((p) => ({ ...p, health: undefined }));
       })
-      .catch(() => {
-        setMetricRows(DEFAULT_PROVIDERS);
-        setErrors((p) => ({ ...p, health: undefined }));
+      .catch((err) => {
+        const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+        if (allowMock) {
+          setMetricRows(DEFAULT_PROVIDERS);
+          setErrors((p) => ({ ...p, health: undefined }));
+        } else {
+          setErrors((p) => ({ ...p, health: err }));
+          toast('error', err?.payload?.error || err?.message || 'Could not load provider health');
+        }
       });
-  }, []);
+  }, [toast]);
 
   const loadChains = useCallback(() => {
     api
@@ -205,32 +216,43 @@ export default function AdminProvidersPage() {
     e.preventDefault();
     if (!toggleProv || !toggleReason.trim()) return;
 
-    const isDisabled = String(toggleProv.health_status || toggleProv.status) === 'disabled';
+    const providerId = toggleProv.provider_id || toggleProv.id;
+    const isDisabled = String(toggleProv.health_status || toggleProv.status) === 'disabled' || toggleProv.is_active === false;
     const nextEnabled = isDisabled;
 
     api
-      .post(`/admin/providers/${encodeURIComponent(String(toggleProv.id))}/status`, {
+      .post(`/admin/providers/${encodeURIComponent(String(providerId))}/status`, {
         enabled: nextEnabled,
         reason: toggleReason.trim(),
       })
-      .then(() => {
-        toast('success', `Provider status changed to ${nextEnabled ? 'enabled' : 'disabled'}`);
+      .then((res: any) => {
+        toast(
+          'success',
+          res?.status === 'pending_review'
+            ? 'Provider status change submitted for dual-control approval'
+            : `Provider status changed to ${nextEnabled ? 'enabled' : 'disabled'}`
+        );
         setToggleProv(null);
         setToggleReason('');
         loadHealth();
         loadMetrics();
       })
-      .catch(() => {
-        setMetricRows((prev) =>
-          (prev || []).map((p) =>
-            p.id === toggleProv.id
-              ? { ...p, status: nextEnabled ? 'healthy' : 'disabled', health_status: nextEnabled ? 'healthy' : 'disabled' }
-              : p
-          )
-        );
-        toast('success', `Provider status changed to ${nextEnabled ? 'enabled' : 'disabled'}`);
-        setToggleProv(null);
-        setToggleReason('');
+      .catch((err: any) => {
+        const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+        if (allowMock) {
+          setMetricRows((prev) =>
+            (prev || []).map((p) =>
+              p.id === toggleProv.id
+                ? { ...p, status: nextEnabled ? 'healthy' : 'disabled', health_status: nextEnabled ? 'healthy' : 'disabled' }
+                : p
+            )
+          );
+          toast('success', `Provider status changed to ${nextEnabled ? 'enabled' : 'disabled'} (mock mode)`);
+          setToggleProv(null);
+          setToggleReason('');
+        } else {
+          toast('error', err?.payload?.error || err?.message || 'Status toggle failed');
+        }
       });
   }
 

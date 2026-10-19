@@ -81,27 +81,45 @@ export default function StalledTransactionsPage() {
           <ErrorState error={error} />
         ) : (
           <DataTable
-            columns={['Transaction ID', 'Corridor', 'Input Amount', 'Output Amount', 'Failure Reason', 'Stalled Since', 'Resolution Actions']}
+            columns={['Transaction ID', 'Corridor & Rail', 'Input Amount', 'Output Amount', 'Stalled Leg & Reason', 'Stalled Since', 'Resolution Actions']}
             rows={stalled}
-            render={(st) => [
-              <span key="id" className="font-monospace fs-12 text-primary fw-semibold">
-                {st.id}
-              </span>,
-              <span key="c" className="badge bg-light text-dark border">
-                {st.input_asset_or_currency} → {st.output_currency}
-              </span>,
-              <span key="in" className="fw-semibold">
-                {st.input_amount} {st.input_asset_or_currency}
-              </span>,
-              <span key="out" className="text-success fw-semibold">
-                {st.output_amount} {st.output_currency}
-              </span>,
-              <span key="r" className="text-danger fs-12">
-                {st.failure_reason || st.failure_code || 'Provider timeout (awaiting callback)'}
-              </span>,
-              <span key="d" className="text-muted fs-12">
-                {fmtDate(st.updated_at || st.created_at)}
-              </span>,
+            render={(st) => {
+              const isCrypto =
+                Boolean(st.source_network) ||
+                ['USDT', 'USDC', 'BTC', 'ETH', 'SOL'].includes(
+                  (st.input_asset_or_currency || st.input_asset || '').toUpperCase()
+                );
+              const railTag = isCrypto
+                ? `${st.source_network || 'TRC20'} → FX → ${st.destination_type || 'Bank'}`
+                : `${st.input_asset_or_currency || st.input_asset || 'Fiat'} → ${st.destination_type || 'Bank'}`;
+
+              return [
+                <span key="id" className="font-monospace fs-12 text-primary fw-semibold">
+                  {st.id}
+                </span>,
+                <div key="c" className="d-flex flex-column">
+                  <span className="badge bg-light text-dark border font-monospace">
+                    {st.input_asset_or_currency || st.input_asset} → {st.output_currency}
+                  </span>
+                  <span className="text-muted fs-11">{railTag}</span>
+                </div>,
+                <span key="in" className="fw-semibold">
+                  {st.input_amount} {st.input_asset_or_currency || st.input_asset}
+                </span>,
+                <span key="out" className="text-success fw-semibold">
+                  {st.output_amount} {st.output_currency}
+                </span>,
+                <div key="r" className="d-flex flex-column">
+                  <span className="badge bg-danger-subtle text-danger border border-danger-subtle w-fit fs-10 mb-1" style={{ width: 'fit-content' }}>
+                    {st.current_state === 'awaiting_deposit' ? 'LEG 1: INFLOW STALLED' : 'LEG 3: PAYOUT STALLED'}
+                  </span>
+                  <span className="text-danger fs-12">
+                    {st.failure_reason || st.failure_code || 'Provider timeout (awaiting callback)'}
+                  </span>
+                </div>,
+                <span key="d" className="text-muted fs-12">
+                  {fmtDate(st.updated_at || st.created_at)}
+                </span>,
               <div key="act" className="d-flex align-items-center gap-1">
                 <button
                   type="button"
@@ -137,8 +155,9 @@ export default function StalledTransactionsPage() {
                   <i className="ti ti-arrow-back-up fs-lg" />
                 </button>
               </div>,
-            ]}
-          />
+            ];
+          }}
+        />
         )}
       </Card>
 

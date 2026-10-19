@@ -81,12 +81,21 @@ export default function AdminApprovalsPage() {
       .then((res: any) => {
         const items = listOf(res, 'approvals', 'items');
         if (items.length > 0) setApprovals(items);
-        else setApprovals(SAMPLE_PENDING_APPROVALS);
+        else {
+          const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+          setApprovals(allowMock ? SAMPLE_PENDING_APPROVALS : []);
+        }
       })
-      .catch(() => {
-        setApprovals(SAMPLE_PENDING_APPROVALS);
+      .catch((err: any) => {
+        const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+        if (allowMock) {
+          setApprovals(SAMPLE_PENDING_APPROVALS);
+        } else {
+          setApprovals([]);
+          toast('error', err?.payload?.error || err?.message || 'Could not load approvals queue');
+        }
       });
-  }, [statusFilter]);
+  }, [statusFilter, toast]);
 
   useEffect(() => {
     loadApprovals();
@@ -108,16 +117,16 @@ export default function AdminApprovalsPage() {
       } else {
         await api.post(`/admin/approvals/${selectedReq.id}/reject`, { reason: rejectReason || 'Declined by operations lead' });
       }
-    } catch {
-      // resilient fallback
+      setApprovals((prev) =>
+        prev.map((a) => (a.id === selectedReq.id ? { ...a, status: decision } : a))
+      );
+      toast('success', `Request ${selectedReq.id} marked as ${decision}. Audit record logged.`);
+      setSelectedReq(null);
+      setRejectReason('');
+      loadApprovals();
+    } catch (err: any) {
+      toast('error', err?.payload?.error || err?.message || `Failed to ${decision.toLowerCase()} request`);
     }
-
-    setApprovals((prev) =>
-      prev.map((a) => (a.id === selectedReq.id ? { ...a, status: decision } : a))
-    );
-    toast('success', `Request ${selectedReq.id} marked as ${decision}. Audit record logged.`);
-    setSelectedReq(null);
-    setRejectReason('');
   };
 
   const filtered = approvals.filter((a) => a.status === statusFilter);

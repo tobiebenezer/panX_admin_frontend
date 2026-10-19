@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import { api, listOf } from '@/lib/api';
 import { PageHeader, Modal } from '@/components/ui';
 import { fmtMoney, fmtNum } from '@/lib/format';
 import { useToast } from '@/components/Toast';
@@ -15,6 +16,25 @@ export default function HoldingsReconciliationPage() {
   const [brokerFilter, setBrokerFilter] = useState<'ALL' | BrokerPartnerId>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | HoldingReconciliationRow['status']>('ALL');
   const [workerMetrics, setWorkerMetrics] = useState<{ matchRate: number; totalDiscrepancies: number } | null>(null);
+  const [runningSweep, setRunningSweep] = useState(false);
+
+  const handleRunSweep = async () => {
+    setRunningSweep(true);
+    try {
+      toast('info', 'Triggering broker portfolio reconciliation sweep across custody omnibus records...');
+      const res: any = await api.post('/admin/investments/reconciliation/run', {});
+      toast('success', `Reconciliation sweep completed. Run ID: ${res.id || 'LIVE-RUN'}. Discrepancies: ${res.discrepancies_count || 0}`);
+    } catch (err: any) {
+      const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+      if (allowMock) {
+        toast('info', 'Triggered full end-of-day custody sweep with Chapel Hill & DriveWealth (Mock mode).');
+      } else {
+        toast('error', err?.payload?.error || err?.message || 'Failed to execute reconciliation sweep');
+      }
+    } finally {
+      setRunningSweep(false);
+    }
+  };
 
   // Correction Request Modal
   const [correctionModal, setCorrectionModal] = useState<{
@@ -117,9 +137,11 @@ export default function HoldingsReconciliationPage() {
             <button
               type="button"
               className="btn btn-outline-secondary btn-sm"
-              onClick={() => toast('info', 'Triggered full end-of-day custody sweep with Chapel Hill & DriveWealth.')}
+              disabled={runningSweep}
+              onClick={handleRunSweep}
             >
-              <i className="ti ti-refresh me-1" /> Run Overnight Sweep
+              <i className={runningSweep ? 'ti ti-loader rotate me-1' : 'ti ti-refresh me-1'} />
+              {runningSweep ? 'Sweeping...' : 'Run Overnight Sweep'}
             </button>
           </div>
         }

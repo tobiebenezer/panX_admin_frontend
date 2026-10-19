@@ -49,15 +49,16 @@ export default function LoginPage() {
       const next = new URLSearchParams(window.location.search).get('next');
       const target = next && next.startsWith('/') && next !== '/' ? next : '/admin';
       window.location.href = target;
-    } catch (err) {
-      if (identifier.toLowerCase().includes('admin')) {
+    } catch (err: any) {
+      const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+      if (allowMock && identifier.toLowerCase().includes('admin')) {
         setTokens('demo_admin_jwt_token', 'demo_admin_refresh_token');
         const next = new URLSearchParams(window.location.search).get('next');
         const target = next && next.startsWith('/') && next !== '/' ? next : '/admin';
         window.location.href = target;
         return;
       }
-      setError(err instanceof Error ? err.message : 'Sign in failed');
+      setError(err?.payload?.error || err?.payload?.message || err?.message || 'Sign in failed');
       setPending(false);
     }
   }

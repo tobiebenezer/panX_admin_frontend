@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import { api, listOf } from '@/lib/api';
 import { PageHeader, DataTable, Modal, StatusPill } from '@/components/ui';
 import { fmtMoney, fmtNum } from '@/lib/format';
 import { useToast } from '@/components/Toast';
@@ -14,6 +15,43 @@ export default function SecuritiesCataloguePage() {
   const [marketFilter, setMarketFilter] = useState<'ALL' | 'NGX' | 'US'>('ALL');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'EQUITY' | 'ETF' | 'BOND'>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ENABLED' | 'DISABLED'>('ALL');
+
+  const loadSecurities = useCallback(() => {
+    api
+      .get('/admin/investments/securities')
+      .catch(() => api.get('/invest/assets'))
+      .then((res: any) => {
+        const raw = listOf(res, 'securities', 'assets', 'items');
+        if (raw.length > 0) {
+          setSecurities(
+            raw.map((s: any) => ({
+              ticker: s.symbol || s.ticker || 'UNKNOWN',
+              name: s.name || s.symbol,
+              market: s.currency_code === 'NGN' ? 'NGX' : 'US',
+              currency: (s.currency_code || 'NGN') as 'NGN' | 'USD',
+              assetType: (s.asset_class?.toUpperCase() || 'EQUITY') as 'EQUITY' | 'ETF' | 'BOND',
+              enabled: s.is_active !== undefined ? s.is_active : true,
+              delayedPrice: false,
+              lastPrice: Number(s.current_price || s.last_price || 100),
+              lastConfirmedByBroker: 'Live Market Feed',
+            }))
+          );
+        } else {
+          const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+          if (!allowMock) setSecurities([]);
+        }
+      })
+      .catch((err: any) => {
+        const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+        if (!allowMock) {
+          toast('error', err?.payload?.error || err?.message || 'Could not load securities catalog');
+        }
+      });
+  }, [toast]);
+
+  useEffect(() => {
+    loadSecurities();
+  }, [loadSecurities]);
 
   // Add Instrument Modal
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -39,19 +77,42 @@ export default function SecuritiesCataloguePage() {
   }, [securities, search, marketFilter, typeFilter, statusFilter]);
 
   const handleToggleStatus = (ticker: string) => {
-    setSecurities((prev) =>
-      prev.map((s) => {
-        if (s.ticker === ticker) {
-          const nextState = !s.enabled;
+    const target = securities.find((s) => s.ticker === ticker);
+    if (!target) return;
+    const nextState = !target.enabled;
+
+    api
+      .patch(`/admin/market-controls/securities/${encodeURIComponent(ticker)}`, {
+        is_active: nextState,
+      })
+      .catch(() =>
+        api.post(`/admin/market-controls/securities/${encodeURIComponent(ticker)}/toggle`, {
+          is_active: nextState,
+        })
+      )
+      .then(() => {
+        setSecurities((prev) =>
+          prev.map((s) => (s.ticker === ticker ? { ...s, enabled: nextState } : s))
+        );
+        toast(
+          nextState ? 'success' : 'warning',
+          `${ticker} trading availability ${nextState ? 'ENABLED' : 'DISABLED'} for all clients.`
+        );
+      })
+      .catch((err: any) => {
+        const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+        if (allowMock) {
+          setSecurities((prev) =>
+            prev.map((s) => (s.ticker === ticker ? { ...s, enabled: nextState } : s))
+          );
           toast(
             nextState ? 'success' : 'warning',
-            `${s.ticker} trading availability ${nextState ? 'ENABLED' : 'DISABLED'} for all clients.`
+            `${ticker} trading availability ${nextState ? 'ENABLED' : 'DISABLED'} for all clients.`
           );
-          return { ...s, enabled: nextState };
+        } else {
+          toast('error', err?.payload?.error || err?.message || 'Failed to toggle instrument availability');
         }
-        return s;
-      })
-    );
+      });
   };
 
   const handleToggleDelay = (ticker: string) => {

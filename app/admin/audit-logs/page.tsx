@@ -266,14 +266,21 @@ export default function AdminAuditLogsPage() {
         if (items.length > 0) {
           setLogs(items);
         } else {
-          setLogs(DEFAULT_ACTIVITY_LOGS);
+          const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+          setLogs(allowMock ? DEFAULT_ACTIVITY_LOGS : []);
         }
       })
-      .catch(() => {
-        setLogs(DEFAULT_ACTIVITY_LOGS);
+      .catch((err: any) => {
+        const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+        if (allowMock) {
+          setLogs(DEFAULT_ACTIVITY_LOGS);
+        } else {
+          setLogs([]);
+          toast('error', err?.payload?.error || err?.message || 'Could not load audit logs');
+        }
       })
       .finally(() => setLoading(false));
-  }, [searchQuery, categoryFilter, startDate, endDate]);
+  }, [searchQuery, categoryFilter, startDate, endDate, toast]);
 
   const loadPiiLogs = useCallback(() => {
     try {

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { fmtMoney, fmtDate } from '@/lib/format';
 import { useToast } from '@/components/Toast';
@@ -72,8 +72,13 @@ const SAMPLE_TRAVEL_RULE = [
 
 export default function ComplianceRiskPage() {
   const { toast } = useToast();
-  const [alerts, setAlerts] = useState<AmlAlert[]>(SAMPLE_AML_ALERTS);
-  const [activeTab, setActiveTab] = useState<'monitoring' | 'filings' | 'travel_rule' | 'sanctions'>('monitoring');
+  const [alerts, setAlerts] = useState<AmlAlert[]>([]);
+  const [loadingAlerts, setLoadingAlerts] = useState(false);
+  const [privacyLogs, setPrivacyLogs] = useState<any[]>([]);
+  const [loadingLogs, setLoadingLogs] = useState(false);
+  const [activeTab, setActiveTab] = useState<'monitoring' | 'filings' | 'travel_rule' | 'sanctions' | 'privacy'>('monitoring');
+  const [triggeringMonitoring, setTriggeringMonitoring] = useState(false);
+  const [triggeringExpiry, setTriggeringExpiry] = useState(false);
 
   // Operational Action Modal
   const [actionModal, setActionModal] = useState<{
@@ -91,6 +96,62 @@ export default function ComplianceRiskPage() {
   // Notes drawer
   const [notesTarget, setNotesTarget] = useState<{ id: string; title: string } | null>(null);
 
+  const loadAlerts = useCallback(() => {
+    setLoadingAlerts(true);
+    api
+      .get('/admin/compliance/aml-alerts?limit=100')
+      .then((res: any) => {
+        const items = res.alerts || res.items || [];
+        if (items.length > 0) {
+          setAlerts(
+            items.map((al: any) => ({
+              id: al.id,
+              ruleName: al.rule_name || al.rule || 'Velocity Spike Alert',
+              severity: (al.severity || 'MEDIUM').toUpperCase(),
+              customerName: al.customer_name || al.user_email || al.user_id || 'Retail Customer',
+              customerId: al.user_id || al.customer_id || 'USR-UNKNOWN',
+              detectedAt: fmtDate(al.created_at || al.detected_at, true),
+              triggerDetails: al.description || al.reason || al.trigger_details || 'Automated transaction monitoring flag',
+              amount: Number(al.amount || 0),
+              currency: al.currency || 'USD',
+              status: (al.status || 'OPEN').toUpperCase(),
+            }))
+          );
+        } else {
+          const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+          setAlerts(allowMock ? SAMPLE_AML_ALERTS : []);
+        }
+      })
+      .catch((err: any) => {
+        const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+        if (allowMock) setAlerts(SAMPLE_AML_ALERTS);
+        else {
+          setAlerts([]);
+          toast('error', err?.payload?.error || err?.message || 'Could not load AML alerts');
+        }
+      })
+      .finally(() => setLoadingAlerts(false));
+  }, [toast]);
+
+  const loadPrivacyLogs = useCallback(() => {
+    setLoadingLogs(true);
+    api
+      .get('/admin/compliance/privacy-access-logs?limit=50')
+      .then((res: any) => {
+        setPrivacyLogs(res.logs || res.items || []);
+      })
+      .catch(() => setPrivacyLogs([]))
+      .finally(() => setLoadingLogs(false));
+  }, []);
+
+  useEffect(() => {
+    loadAlerts();
+  }, [loadAlerts]);
+
+  useEffect(() => {
+    if (activeTab === 'privacy') loadPrivacyLogs();
+  }, [activeTab, loadPrivacyLogs]);
+
   const handleOpenAction = (alert: AmlAlert, type: 'clear' | 'edd' | 'escalate' | 'sar') => {
     setActionModal({ isOpen: true, type, alert });
   };
@@ -101,36 +162,62 @@ export default function ComplianceRiskPage() {
     const a = actionModal.alert;
 
     try {
-      if (actionModal.type === 'sar') {
-        await api.post(`/admin/regulatory/aml-alerts/${a.id}/filings`, {
-          grounds: sarGrounds,
-          customer_id: a.customerId,
-          amount: a.amount,
-          currency: a.currency,
-        });
-      }
-    } catch {
-      // resilient fallback
-    }
-
-    setTimeout(() => {
-      setIsSubmitting(false);
-      setActionModal({ isOpen: false, type: 'clear', alert: null });
+      let targetStatus = 'closed_false_positive';
+      let notes = clearRationale.trim();
 
       if (actionModal.type === 'clear') {
-        setAlerts((prev) => prev.map((item) => (item.id === a.id ? { ...item, status: 'CLEARED' } : item)));
-        toast('success', `Alert ${a.id} cleared with documented analyst rationale.`);
+        targetStatus = 'closed_false_positive';
+        notes = clearRationale.trim();
       } else if (actionModal.type === 'edd') {
-        setAlerts((prev) => prev.map((item) => (item.id === a.id ? { ...item, status: 'INVESTIGATING' } : item)));
-        toast('info', `Source of funds (EDD) documentation request dispatched to ${a.customerName}.`);
+        targetStatus = 'investigating';
+        notes = eddRequestNote.trim();
       } else if (actionModal.type === 'escalate') {
-        setAlerts((prev) => prev.map((item) => (item.id === a.id ? { ...item, status: 'ESCALATED' } : item)));
-        toast('warning', `Alert ${a.id} escalated to Senior MLRO.`);
+        targetStatus = 'escalated';
+        notes = 'Escalated to Senior MLRO for compliance determination';
       } else if (actionModal.type === 'sar') {
-        setAlerts((prev) => prev.map((item) => (item.id === a.id ? { ...item, status: 'SAR_FILED' } : item)));
-        toast('success', `Regulatory SAR transmission scheduled for ${a.id}. Ref: SAR-${Math.floor(1000 + Math.random() * 9000)}`);
+        targetStatus = 'reported';
+        notes = sarGrounds.trim();
       }
-    }, 500);
+
+      await api.post(`/admin/compliance/aml-alerts/${encodeURIComponent(a.id)}/review`, {
+        status: targetStatus,
+        notes,
+      });
+
+      toast('success', `Alert ${a.id} updated to ${targetStatus}`);
+      setActionModal({ isOpen: false, type: 'clear', alert: null });
+      loadAlerts();
+    } catch (err: any) {
+      toast('error', err?.payload?.error || err?.message || 'Failed to update alert');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleRunMonitoring = async () => {
+    setTriggeringMonitoring(true);
+    try {
+      await api.post('/admin/compliance/monitoring/run', {});
+      toast('success', 'Automated transaction monitoring batch executed');
+      loadAlerts();
+    } catch (err: any) {
+      toast('error', err?.payload?.error || err?.message || 'Failed to trigger monitoring run');
+    } finally {
+      setTriggeringMonitoring(false);
+    }
+  };
+
+  const handleRunExpiry = async () => {
+    setTriggeringExpiry(true);
+    try {
+      await api.post('/admin/compliance/expiry/run', {});
+      toast('success', 'KYC and identity document expiry checks executed');
+      loadAlerts();
+    } catch (err: any) {
+      toast('error', err?.payload?.error || err?.message || 'Failed to trigger expiry checks');
+    } finally {
+      setTriggeringExpiry(false);
+    }
   };
 
   return (
@@ -138,12 +225,29 @@ export default function ComplianceRiskPage() {
       {/* Title */}
       <div className="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
         <div>
-          <h4 className="fw-bold fs-20 text-dark m-0">Compliance & AML</h4>
+          <h4 className="fw-bold fs-20 text-dark m-0">Compliance &amp; AML Risk Desk</h4>
+          <small className="text-muted fs-12">Automated transaction monitoring, PEP sanctions screening, and regulatory SAR filings.</small>
         </div>
 
         <div className="d-flex align-items-center gap-2">
-          <Link href="/admin/legal" className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
-            <i className="ti ti-scale" /> Regulatory Calendar
+          <button
+            type="button"
+            className="btn btn-primary btn-sm d-flex align-items-center gap-1"
+            disabled={triggeringMonitoring}
+            onClick={handleRunMonitoring}
+          >
+            <i className="ti ti-refresh" /> {triggeringMonitoring ? 'Screening...' : 'Run AML Screening'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1"
+            disabled={triggeringExpiry}
+            onClick={handleRunExpiry}
+          >
+            <i className="ti ti-clock-check" /> {triggeringExpiry ? 'Checking...' : 'Check Expiries'}
+          </button>
+          <Link href="/admin/kyc" className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
+            <i className="ti ti-id" /> KYC Queue
           </Link>
           <Link href="/admin/approvals" className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
             <i className="ti ti-checklist" /> Approvals
@@ -225,6 +329,14 @@ export default function ComplianceRiskPage() {
                 onClick={() => setActiveTab('sanctions')}
               >
                 <i className="ti ti-user-exclamation me-1" /> PEP & Sanctions Screening
+              </button>
+            </li>
+            <li className="nav-item">
+              <button
+                className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'privacy' ? 'active text-primary' : 'text-muted'}`}
+                onClick={() => setActiveTab('privacy')}
+              >
+                <i className="ti ti-lock-access me-1" /> PII &amp; Privacy Audit Logs
               </button>
             </li>
           </ul>
@@ -442,6 +554,68 @@ export default function ComplianceRiskPage() {
                 <p className="fs-13 fw-semibold text-dark mb-1">99.9% Customers Cleared</p>
                 <p className="fs-12 mb-0">1 near-match similarity alert currently under active analyst review in monitoring tab.</p>
               </div>
+            </div>
+          )}
+
+          {activeTab === 'privacy' && (
+            <div>
+              <div className="d-flex align-items-center justify-content-between mb-3">
+                <div>
+                  <h6 className="fw-bold fs-14 text-dark m-0">PII &amp; Protected Identity Access Audit Logs</h6>
+                  <small className="text-muted">Zero-trust audit trail tracking every staff member who unmasks BVN, NIN, Phone, or ID documents.</small>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-secondary"
+                  onClick={loadPrivacyLogs}
+                  disabled={loadingLogs}
+                >
+                  <i className="ti ti-refresh me-1" /> Refresh Logs
+                </button>
+              </div>
+
+              {loadingLogs ? (
+                <div className="text-center p-4 text-muted">
+                  <span className="spinner-border spinner-border-sm me-2" /> Loading privacy access audit records...
+                </div>
+              ) : privacyLogs.length === 0 ? (
+                <div className="p-4 text-center border border-dashed rounded bg-light-subtle">
+                  <i className="ti ti-lock-check fs-24 text-success d-block mb-1" />
+                  <p className="text-dark fw-semibold fs-13 mb-1">No Unmasking Violations</p>
+                  <p className="text-muted fs-12 mb-0">All customer PII access is currently protected and masked under standard zero-trust protocol.</p>
+                </div>
+              ) : (
+                <div className="table-responsive">
+                  <table className="table table-hover align-middle mb-0 fs-13">
+                    <thead className="table-light fs-12 text-muted">
+                      <tr>
+                        <th>Log ID</th>
+                        <th>Operator / Actor</th>
+                        <th>Target User</th>
+                        <th>Protected Attribute</th>
+                        <th>Justification Reason</th>
+                        <th>Timestamp</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {privacyLogs.map((log: any) => (
+                        <tr key={log.id}>
+                          <td className="font-monospace fs-11 text-muted">{log.id?.slice(0, 10)}…</td>
+                          <td className="fw-semibold text-dark">{log.actor_email || log.actor_id || 'Staff Officer'}</td>
+                          <td className="font-monospace fs-12 text-primary">{log.target_user_id || log.target_id || '—'}</td>
+                          <td>
+                            <span className="badge bg-secondary-subtle text-secondary font-monospace">
+                              {log.attribute || log.field_name || 'BVN/NIN'}
+                            </span>
+                          </td>
+                          <td className="text-muted fs-12">{log.reason || 'Tier 2 Verification Inspection'}</td>
+                          <td className="text-muted fs-12 font-monospace">{fmtDate(log.created_at, true)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
         </div>

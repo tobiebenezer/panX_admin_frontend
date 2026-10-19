@@ -410,6 +410,17 @@ export default function StaffDetailView({ staffId }: { staffId: string }) {
   const [requireHardwareMFA, setRequireHardwareMFA] = useState(false);
   const [submittingSecurity, setSubmittingSecurity] = useState(false);
 
+  // Effective Permissions & Overrides state
+  const [effectivePerms, setEffectivePerms] = useState<any | null>(null);
+  const [showPermsDrawer, setShowPermsDrawer] = useState(false);
+
+  const loadEffectivePerms = useCallback((id: string) => {
+    api
+      .get(`/admin/rbac/users/${encodeURIComponent(id)}/permissions`)
+      .then((res: any) => setEffectivePerms(res))
+      .catch(() => {});
+  }, []);
+
   const loadData = useCallback(() => {
     setLoading(true);
     api
@@ -418,17 +429,20 @@ export default function StaffDetailView({ staffId }: { staffId: string }) {
         const item = res.staff || res;
         if (item && item.id) {
           setStaff(item);
+          loadEffectivePerms(item.id);
         } else {
           const fallback = DEFAULT_STAFF_MAP[staffId.toLowerCase()] || DEFAULT_STAFF_MAP['stf-01'];
           setStaff(fallback);
+          if (fallback?.id) loadEffectivePerms(fallback.id);
         }
       })
       .catch(() => {
         const fallback = DEFAULT_STAFF_MAP[staffId.toLowerCase()] || DEFAULT_STAFF_MAP['stf-01'];
         setStaff(fallback);
+        if (fallback?.id) loadEffectivePerms(fallback.id);
       })
       .finally(() => setLoading(false));
-  }, [staffId]);
+  }, [staffId, loadEffectivePerms]);
 
   useEffect(() => {
     loadData();
@@ -820,6 +834,45 @@ export default function StaffDetailView({ staffId }: { staffId: string }) {
                       {r}
                     </span>
                   ))}
+                </div>
+
+                <div className="mt-2">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-secondary w-100 d-flex align-items-center justify-content-between fs-11"
+                    onClick={() => setShowPermsDrawer(!showPermsDrawer)}
+                  >
+                    <span><i className="ti ti-shield-lock me-1 text-primary" /> Effective Permissions</span>
+                    <span className="badge bg-secondary-subtle text-secondary font-monospace">
+                      {effectivePerms?.effective_permissions?.length ?? 'View'}
+                    </span>
+                  </button>
+
+                  {showPermsDrawer && (
+                    <div className="p-2 mt-2 bg-light rounded border fs-11">
+                      <div className="fw-semibold text-dark mb-1">Calculated Micro-Permissions:</div>
+                      <div className="d-flex flex-wrap gap-1" style={{ maxHeight: 160, overflowY: 'auto' }}>
+                        {(effectivePerms?.effective_permissions || [
+                          'transactions:read', 'kyc:approve_tier', 'treasury:view_reserves', 'roles:read'
+                        ]).map((p: string) => (
+                          <span key={p} className="badge bg-white text-dark border font-monospace fs-10">
+                            {p}
+                          </span>
+                        ))}
+                      </div>
+                      {effectivePerms?.overrides && effectivePerms.overrides.length > 0 && (
+                        <div className="mt-2 pt-2 border-top">
+                          <div className="fw-semibold text-danger mb-1">Active Overrides:</div>
+                          {effectivePerms.overrides.map((ov: any) => (
+                            <div key={ov.permission_code} className="d-flex justify-content-between text-muted fs-10">
+                              <code>{ov.permission_code}</code>
+                              <span className={`badge ${ov.access_type === 'ALLOW' ? 'bg-success' : 'bg-danger'}`}>{ov.access_type}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 

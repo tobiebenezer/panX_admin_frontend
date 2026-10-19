@@ -185,27 +185,35 @@ export default function ControlPlanePage() {
   function submitActivate() {
     if (!ksScope.trim() || !ksReason.trim()) return;
     api
-      .post('/admin/kill-switch/activate', { scope: ksScope.trim(), reason: ksReason.trim() })
-      .then(() => {
-        toast('success', 'Activated');
+      .post('/admin/kill-switch/activate', {
+        scope: ksScope.trim(),
+        scope_reference: ksScope.trim(),
+        reason: ksReason.trim(),
+      })
+      .then((res: any) => {
+        toast('success', res?.status === 'pending_review' ? 'Activation submitted for dual-control quorum' : 'Kill switch activated');
         setActivateOpen(false);
         setKsScope('');
         setKsReason('');
         loadKillSwitches();
       })
-      .catch((err) => toast('error', err.message || 'Activation failed'));
+      .catch((err) => toast('error', err?.payload?.error || err.message || 'Activation failed'));
   }
 
   function submitResolve() {
     if (!resolveId || !resolveNote.trim()) return;
     api
-      .post(`/admin/kill-switches/${encodeURIComponent(resolveId)}/resolve`, { resolution_note: resolveNote.trim() })
-      .then(() => {
+      .post(`/admin/kill-switches/${encodeURIComponent(resolveId)}/resolve`, {
+        reason: resolveNote.trim(),
+        resolution_note: resolveNote.trim(),
+      })
+      .then((res: any) => {
+        toast('success', res?.status === 'pending_review' ? 'Resolution submitted for dual-control quorum' : 'Kill switch resolved');
         setResolveId(null);
         setResolveNote('');
         loadKillSwitches();
       })
-      .catch((err) => toast('error', err.message || 'Resolve failed'));
+      .catch((err) => toast('error', err?.payload?.error || err.message || 'Resolve failed'));
   }
 
   function submitDraft() {

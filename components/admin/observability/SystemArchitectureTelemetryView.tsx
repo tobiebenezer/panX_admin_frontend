@@ -5,18 +5,19 @@ import { LineChart, BarChart, Sparkline } from '@/components/charts';
 
 export function SystemArchitectureTelemetryView() {
   const daemons = [
-    { name: 'sente-api', role: 'FastAPI REST Gateway', pid: 14201, uptime: '42d 18h', status: 'Healthy', cpu: '14.2%', mem: '340MB', restarts: 0 },
-    { name: 'sente-worker', role: 'Celery / Redis Job Queue', pid: 14208, uptime: '42d 18h', status: 'Healthy', cpu: '22.8%', mem: '680MB', restarts: 0 },
-    { name: 'sente-sweeper', role: 'Corridor Float Auto-Sweeper', pid: 14214, uptime: '18d 04h', status: 'Healthy', cpu: '4.1%', mem: '180MB', restarts: 0 },
-    { name: 'sente-migrate', role: 'Database Schema Sync Sentinel', pid: 14220, uptime: 'Completed', status: 'Idle', cpu: '0.0%', mem: '45MB', restarts: 0 },
-    { name: 'rotate-sensitive-data', role: 'Key & Secret Vault Vaultkeeper', pid: 14225, uptime: 'Cron (Daily)', status: 'Active', cpu: '1.2%', mem: '92MB', restarts: 0 },
+    { name: 'exchange-api', role: 'Go 1.22 Chi REST Engine (Zero-allocation HTTP / OpenAPI)', pid: 14201, uptime: '42d 18h', status: 'Healthy', cpu: '6.4%', mem: '142MB', restarts: 0 },
+    { name: 'exchange-worker', role: 'Go Settlement & Ledger Pipeline (Postgres Outbox Engine)', pid: 14208, uptime: '42d 18h', status: 'Healthy', cpu: '11.2%', mem: '210MB', restarts: 0 },
+    { name: 'exchange-sweeper', role: 'Zero-Gas Crypto & Float Auto-Sweeper Daemon', pid: 14214, uptime: '18d 04h', status: 'Healthy', cpu: '2.1%', mem: '84MB', restarts: 0 },
+    { name: 'exchange-migrate', role: 'Database Schema Sync Sentinel (golang-migrate)', pid: 14220, uptime: 'Completed', status: 'Idle', cpu: '0.0%', mem: '32MB', restarts: 0 },
+    { name: 'vault-sentinel', role: 'Key & Secret Vaultkeeper (HSM / AWS KMS Rotating Vault)', pid: 14225, uptime: 'Cron (Hourly)', status: 'Active', cpu: '0.8%', mem: '58MB', restarts: 0 },
   ];
 
   const circuitBreakers = [
-    { provider: 'Flutterwave NIP', rail: 'NGN Payouts', state: 'CLOSED', failures: 0, threshold: '5 / 30s', fallback: 'Access Direct Wire', latency: '210ms' },
-    { provider: 'DriveWealth LLC', rail: 'US Brokerage', state: 'CLOSED', failures: 0, threshold: '3 / 60s', fallback: 'Queued Staging Buffer', latency: '480ms' },
-    { provider: 'YellowCard API', rail: 'USDT Liquidity', state: 'HALF_OPEN', failures: 2, threshold: '4 / 30s', fallback: 'Kraken Institutional OTC', latency: '820ms' },
-    { provider: 'SmsGh / Twilio', rail: '2FA OTP Dispatches', state: 'CLOSED', failures: 0, threshold: '10 / 60s', fallback: 'Termii Backup Route', latency: '340ms' },
+    { provider: 'Fincra Core Engine', rail: 'NGN Payouts & Collections', state: 'CLOSED', failures: 0, threshold: '5 / 30s', fallback: 'Providus Direct NIP', latency: '190ms' },
+    { provider: 'Quidax Custody', rail: 'TRC20 / ERC20 Zero-Gas Offramp', state: 'CLOSED', failures: 0, threshold: '4 / 30s', fallback: 'Omnibus Reserve Vault', latency: '240ms' },
+    { provider: 'DriveWealth LLC', rail: 'US Equities Execution & Clearing', state: 'CLOSED', failures: 0, threshold: '3 / 60s', fallback: 'Queued Staging Buffer', latency: '410ms' },
+    { provider: 'Verto Cross-Border', rail: 'Pan-African FX Swaps & Liquidity', state: 'CLOSED', failures: 0, threshold: '5 / 60s', fallback: 'Fincra Multi-Currency Desk', latency: '320ms' },
+    { provider: 'CSCS Depository', rail: 'NGX Domestic Stocks & Settlement', state: 'CLOSED', failures: 0, threshold: '3 / 60s', fallback: 'Manual Clearing Queue', latency: '280ms' },
   ];
 
   const dbPoolLabels = ['Active', 'Idle in Pool', 'Max Overflow', 'Awaiting Queue'];

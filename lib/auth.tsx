@@ -137,19 +137,35 @@ export function UserProvider({ kind, children }: { kind: 'customer' | 'admin'; c
       } catch {}
     }
 
+    const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+    const isAuthRoute =
+      pathname.startsWith('/login') ||
+      pathname.startsWith('/signup') ||
+      pathname.startsWith('/two-factor') ||
+      pathname.startsWith('/forgot-password') ||
+      pathname.startsWith('/reset-password') ||
+      pathname.startsWith('/verify-email');
+
     const token = getAccessToken();
     if (!token) {
-      if (kind === 'admin') {
-        // Automatically provide demo admin session for testing back office desks
-        setTokens('demo_admin_jwt_token', 'demo_admin_refresh_token');
-        setUser(savedLocal || DEMO_ADMIN);
+      if (allowMock) {
+        if (kind === 'admin') {
+          setTokens('demo_admin_jwt_token', 'demo_admin_refresh_token');
+          setUser(savedLocal || DEMO_ADMIN);
+          setReady(true);
+          return;
+        }
+        setTokens('demo_customer_jwt_token', 'demo_customer_refresh_token');
+        setUser(savedLocal || DEMO_CUSTOMER);
         setReady(true);
         return;
       }
-      // In prototype/offline mode, also provide demo customer session so demo views never block or 404
-      setTokens('demo_customer_jwt_token', 'demo_customer_refresh_token');
-      setUser(savedLocal || DEMO_CUSTOMER);
+
+      setUser(null);
       setReady(true);
+      if (kind === 'admin' && !isAuthRoute) {
+        router.push(`/login?next=${encodeURIComponent(pathname)}`);
+      }
       return;
     }
 
@@ -171,21 +187,28 @@ export function UserProvider({ kind, children }: { kind: 'customer' | 'admin'; c
         if (!alive) return;
         if (err instanceof ApiError && err.status === 401) {
           clearTokens();
-          if (kind === 'admin') {
-            setUser(savedLocal || DEMO_ADMIN);
+          if (allowMock) {
+            setUser(savedLocal || (kind === 'admin' ? DEMO_ADMIN : DEMO_CUSTOMER));
             setReady(true);
             return;
           }
-          setUser(savedLocal || DEMO_CUSTOMER);
+          setUser(null);
+          setReady(true);
+          if (!isAuthRoute) {
+            router.push(`/login?next=${encodeURIComponent(pathname)}`);
+          }
+          return;
+        }
+
+        // Backend offline or non-401 error
+        if (allowMock) {
+          setUser(savedLocal || (kind === 'admin' ? DEMO_ADMIN : DEMO_CUSTOMER));
           setReady(true);
           return;
         }
-        // Backend offline or non-401: fallback to demo account
-        if (kind === 'admin') {
-          setUser(savedLocal || DEMO_ADMIN);
-        } else {
-          setUser(savedLocal || DEMO_CUSTOMER);
-        }
+
+        // When live backend is unreachable, don't crash, retain user if exists or set ready
+        setUser((prev) => prev);
         setReady(true);
       });
 

@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { fmtMoney, fmtNum } from '@/lib/format';
 import { useToast } from '@/components/Toast';
+import { api } from '@/lib/api';
 import { InternalNotesDrawer } from '@/components/admin/InternalNotesDrawer';
 import { ProfitAnalyticsView } from '@/components/admin/finance/ProfitAnalyticsView';
 
@@ -21,9 +22,9 @@ const SAMPLE_TREASURY_ACCOUNTS: BankAccountBalance[] = [
   { id: 'ACC-01', institution: 'Access Bank Plc (Segregated Trust)', accountNumber: '0192847192', currency: 'NGN', balance: 4210500000, type: 'SEGREGATED_CUSTOMER_FLOAT' },
   { id: 'ACC-02', institution: 'First City Monument Bank (Operational)', accountNumber: '1109283741', currency: 'NGN', balance: 840000000, type: 'OPERATIONAL_CAPITAL' },
   { id: 'ACC-03', institution: 'Anchor Banking / JP Morgan (USD Client Float)', accountNumber: '882019482', currency: 'USD', balance: 5410200, type: 'SEGREGATED_CUSTOMER_FLOAT' },
-  { id: 'ACC-04', institution: 'Flutterwave Prefund Float (NIP Outbound)', accountNumber: 'FLW-FLOAT-NGN', currency: 'NGN', balance: 840000000, type: 'PREFUNDED_PROVIDER_BUFFER', runwayDays: 6.8 },
+  { id: 'ACC-04', institution: 'Fincra NGN Payout Float (NIP Outbound)', accountNumber: 'FIN-FLOAT-NGN', currency: 'NGN', balance: 950000000, type: 'PREFUNDED_PROVIDER_BUFFER', runwayDays: 8.5 },
   { id: 'ACC-05', institution: 'DriveWealth LLC (Omnibus US Brokerage Clearing)', accountNumber: 'DW-CLEARING-USD', currency: 'USD', balance: 1820400, type: 'PREFUNDED_PROVIDER_BUFFER', runwayDays: 14.1 },
-  { id: 'ACC-06', institution: 'YellowCard Crypto Reserves (USDT Liquidity)', accountNumber: 'YC-TREASURY-01', currency: 'USD', balance: 1240000, type: 'PREFUNDED_PROVIDER_BUFFER', runwayDays: 22.0 },
+  { id: 'ACC-06', institution: 'Quidax Custody Omnibus (Zero-Gas Crypto Pool)', accountNumber: 'QDX-TREASURY-01', currency: 'USD', balance: 2450000, type: 'PREFUNDED_PROVIDER_BUFFER', runwayDays: 28.0 },
 ];
 
 export default function FinanceTreasuryPage() {
@@ -66,27 +67,34 @@ export default function FinanceTreasuryPage() {
     }
   };
 
-  const handleExecuteModalAction = () => {
+  const handleExecuteModalAction = async () => {
     if (!actionModal.account) return;
     setIsSubmitting(true);
     const acc = actionModal.account;
 
-    setTimeout(() => {
-      setIsSubmitting(false);
-      setActionModal({ isOpen: false, type: 'topup', account: null });
-
-      if (actionModal.type === 'topup') {
+    try {
+      if (actionModal.type === 'sweep') {
+        await api.post('/admin/sweeps/run', {
+          destination: sweepDestination,
+          amount: parseFloat(topupAmount) || 0,
+          currency: acc.currency,
+        });
+        toast('success', `Inter-account sweep executed to ${sweepDestination}.`);
+      } else if (actionModal.type === 'topup') {
         const added = parseFloat(topupAmount) || 0;
         setAccounts((prev) =>
           prev.map((a) => (a.id === acc.id ? { ...a, balance: a.balance + added, runwayDays: (a.runwayDays || 0) + 7 } : a))
         );
         toast('success', `Wire top-up order created: ${fmtMoney(added, acc.currency)} dispatched to ${acc.institution}.`);
-      } else if (actionModal.type === 'sweep') {
-        toast('success', `Inter-account sweep executed to ${sweepDestination}.`);
       } else if (actionModal.type === 'gl_adjust') {
         toast('success', `GL adjustment posted for ${acc.institution}. Journal balanced.`);
       }
-    }, 600);
+      setActionModal({ isOpen: false, type: 'topup', account: null });
+    } catch (err: any) {
+      toast('error', err?.payload?.error || err?.message || 'Action failed');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const toggleChecklistItem = (id: string) => {

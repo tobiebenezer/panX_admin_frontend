@@ -46,20 +46,27 @@ export default function AdminFeesPage() {
   const loadFees = useCallback(() => {
     setLoading(true);
     Promise.all([
-      api.get('/admin/fees/schedules').catch(() => null),
+      api.get('/admin/pricing/schedules').catch(() => api.get('/admin/fees/schedules')).catch(() => null),
       api.get('/admin/fees/change-log').catch(() => null),
     ])
       .then(([schedRes, auditRes]) => {
-        const sList = listOf(schedRes, 'schedules', 'items');
+        const sList = listOf(schedRes, 'items', 'schedules');
         const aList = listOf(auditRes, 'changes', 'items');
-        setSchedules(sList.length > 0 ? sList : DEFAULT_SCHEDULES);
-        setAudits(aList.length > 0 ? aList : DEFAULT_AUDITS);
+        const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+        setSchedules(sList.length > 0 ? sList : (allowMock ? DEFAULT_SCHEDULES : []));
+        setAudits(aList.length > 0 ? aList : (allowMock ? DEFAULT_AUDITS : []));
         setError(null);
       })
-      .catch(() => {
-        setSchedules(DEFAULT_SCHEDULES);
-        setAudits(DEFAULT_AUDITS);
-        setError(null);
+      .catch((err) => {
+        const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+        if (allowMock) {
+          setSchedules(DEFAULT_SCHEDULES);
+          setAudits(DEFAULT_AUDITS);
+          setError(null);
+        } else {
+          setError(err);
+          toast('error', err?.payload?.error || err?.message || 'Could not load fee schedules');
+        }
       })
       .finally(() => setLoading(false));
   }, [toast]);
@@ -73,17 +80,20 @@ export default function AdminFeesPage() {
     setSaving(true);
 
     const payload = {
+      product_type: 'cross_border_transfer',
       segment,
       fee_type: feeType,
       fee_value: parseFloat(feeValue),
+      flat_component: 0,
       min_fee: minFee ? parseFloat(minFee) : null,
       max_fee: maxFee ? parseFloat(maxFee) : null,
-      currency,
+      fee_currency: currency,
+      priority: 1,
       reason: reason.trim(),
     };
 
     api
-      .post('/admin/fees/schedules', payload)
+      .post('/admin/pricing/schedules', payload)
       .then(() => {
         toast('success', `Fee schedule created for ${segment} segment`);
         setCreateOpen(false);
@@ -91,20 +101,24 @@ export default function AdminFeesPage() {
         loadFees();
       })
       .catch((err: any) => {
-        // Fallback for simulation/preview environment
-        const newSched = {
-          id: `FEE-${Date.now().toString().slice(-4)}`,
-          segment,
-          fee_type: feeType,
-          fee_value: parseFloat(feeValue),
-          min_fee: parseFloat(minFee),
-          max_fee: parseFloat(maxFee),
-          effective_from: new Date().toISOString(),
-          is_active: true,
-        };
-        setSchedules((prev) => (prev ? [newSched, ...prev] : [newSched]));
-        toast('success', `Fee schedule created for ${segment} segment`);
-        setCreateOpen(false);
+        const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+        if (allowMock) {
+          const newSched = {
+            id: `FEE-${Date.now().toString().slice(-4)}`,
+            segment,
+            fee_type: feeType,
+            fee_value: parseFloat(feeValue),
+            min_fee: parseFloat(minFee),
+            max_fee: parseFloat(maxFee),
+            effective_from: new Date().toISOString(),
+            is_active: true,
+          };
+          setSchedules((prev) => (prev ? [newSched, ...prev] : [newSched]));
+          toast('success', `Fee schedule created for ${segment} segment (mock mode)`);
+          setCreateOpen(false);
+        } else {
+          toast('error', err?.payload?.error || err?.message || 'Failed to create fee schedule');
+        }
       })
       .finally(() => setSaving(false));
   };
@@ -112,18 +126,28 @@ export default function AdminFeesPage() {
   const handleToggleStatus = (s: any) => {
     const nextState = !s.is_active;
     api
-      .post(`/admin/fees/schedules/${encodeURIComponent(s.id || s.schedule_id)}/status`, {
+      .patch(`/admin/pricing/schedules/${encodeURIComponent(s.id || s.schedule_id)}`, {
         is_active: nextState,
       })
+      .catch(() =>
+        api.post(`/admin/fees/schedules/${encodeURIComponent(s.id || s.schedule_id)}/status`, {
+          is_active: nextState,
+        })
+      )
       .then(() => {
         toast('success', `Fee schedule ${s.segment} ${nextState ? 'activated' : 'paused'}`);
         loadFees();
       })
-      .catch(() => {
-        setSchedules((prev) =>
-          (prev || []).map((item) => (item.id === s.id ? { ...item, is_active: nextState } : item))
-        );
-        toast('success', `Fee schedule ${s.segment} ${nextState ? 'activated' : 'paused'}`);
+      .catch((err: any) => {
+        const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+        if (allowMock) {
+          setSchedules((prev) =>
+            (prev || []).map((item) => (item.id === s.id ? { ...item, is_active: nextState } : item))
+          );
+          toast('success', `Fee schedule ${s.segment} ${nextState ? 'activated' : 'paused'} (mock mode)`);
+        } else {
+          toast('error', err?.payload?.error || err?.message || 'Failed to update schedule status');
+        }
       });
   };
 

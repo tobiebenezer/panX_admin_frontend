@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { fmtMoney, fmtDate } from '@/lib/format';
 import { useToast } from '@/components/Toast';
-import { api } from '@/lib/api';
+import { api, listOf } from '@/lib/api';
 import { InternalNotesDrawer } from '@/components/admin/InternalNotesDrawer';
 
 interface DisputeCase {
@@ -65,6 +65,49 @@ const SAMPLE_DISPUTES: DisputeCase[] = [
 export default function DisputesSupportPage() {
   const { toast } = useToast();
   const [disputes, setDisputes] = useState<DisputeCase[]>(SAMPLE_DISPUTES);
+  const [loadingDisputes, setLoadingDisputes] = useState(false);
+
+  const loadDisputes = useCallback(() => {
+    setLoadingDisputes(true);
+    api
+      .get('/admin/disputes?limit=50')
+      .then((res: any) => {
+        const items = res.disputes || res.items || [];
+        if (items.length > 0) {
+          setDisputes(
+            items.map((d: any) => ({
+              id: d.id,
+              category: (d.category?.toUpperCase() || 'STALLED_PAYOUT') as any,
+              title: d.subject || d.reason || 'Customer Support Dispute Claim',
+              customerName: d.user_email || d.user_name || 'Customer',
+              customerId: d.user_id || 'USR-UNKNOWN',
+              amount: Number(d.amount || 0),
+              currency: d.currency || 'USD',
+              slaDeadline: d.sla_due_at ? fmtDate(d.sla_due_at) : '4h 00m remaining',
+              isUrgent: d.status === 'open' && Boolean(d.overdue),
+              status: (d.status?.toUpperCase() || 'OPEN') as any,
+              evidenceCount: Array.isArray(d.evidence) ? d.evidence.length : 1,
+            }))
+          );
+        } else {
+          const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+          setDisputes(allowMock ? SAMPLE_DISPUTES : []);
+        }
+      })
+      .catch((err: any) => {
+        const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+        if (allowMock) setDisputes(SAMPLE_DISPUTES);
+        else {
+          setDisputes([]);
+          toast('error', err?.payload?.error || err?.message || 'Could not load disputes');
+        }
+      })
+      .finally(() => setLoadingDisputes(false));
+  }, [toast]);
+
+  useEffect(() => {
+    loadDisputes();
+  }, [loadDisputes]);
 
   // Operational Action Modal
   const [activeModal, setActiveModal] = useState<{
@@ -107,6 +150,7 @@ export default function DisputesSupportPage() {
           proof_reference: proofDoc,
         });
       }
+      loadDisputes();
     } catch {
       // resilient fallback
     }
@@ -114,6 +158,7 @@ export default function DisputesSupportPage() {
     setTimeout(() => {
       setIsSubmitting(false);
       setActiveModal({ isOpen: false, type: 'refund', dispute: null });
+      loadDisputes();
 
       if (activeModal.type === 'refund') {
         setDisputes((prev) =>

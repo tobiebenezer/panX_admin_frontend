@@ -36,9 +36,17 @@ export class ApiError extends Error {
 
 let refreshing: Promise<string> | null = null;
 
+export function getApiBaseUrl(): string {
+  if (typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_BASE_URL) {
+    return process.env.NEXT_PUBLIC_API_BASE_URL.replace(/\/+$/, '');
+  }
+  return '';
+}
+
 function refreshTokens(): Promise<string> {
   if (refreshing) return refreshing;
-  refreshing = fetch('/v1/auth/refresh', {
+  const baseUrl = getApiBaseUrl();
+  refreshing = fetch(`${baseUrl}/v1/auth/refresh`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ refresh_token: getRefreshToken() }),
@@ -47,9 +55,11 @@ function refreshTokens(): Promise<string> {
       if (!res.ok) throw new Error('refresh failed');
       return res.json();
     })
-    .then((data: { access_token: string; refresh_token: string }) => {
-      setTokens(data.access_token, data.refresh_token);
-      return data.access_token;
+    .then((data: any) => {
+      const tokens = data?.tokens || data || {};
+      if (!tokens.access_token) throw new Error('refresh response missing access_token');
+      setTokens(tokens.access_token, tokens.refresh_token);
+      return tokens.access_token;
     })
     .finally(() => {
       refreshing = null;
@@ -697,17 +707,30 @@ export async function request<T = any>(path: string, options: RequestOptions = {
   const token = getAccessToken();
   if (token && !options.anonymous) headers['Authorization'] = `Bearer ${token}`;
 
+  const m = (options.method || 'GET').toUpperCase();
+  if (!headers['Idempotency-Key'] && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(m)) {
+    headers['Idempotency-Key'] =
+      typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `idemp-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+  }
+
+  const baseUrl = getApiBaseUrl();
+  const allowMockFallback = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+
   let res: Response;
   try {
-    res = await fetch(`/v1${path}`, {
+    res = await fetch(`${baseUrl}/v1${path}`, {
       method: options.method || 'GET',
       headers,
       body,
       credentials: 'same-origin',
     });
-  } catch {
-    // If backend server is offline or unreachable, return dummy simulation response
-    return resolveDummyFallback(path, options.method || 'GET', options.body) as T;
+  } catch (err: any) {
+    if (allowMockFallback) {
+      return resolveDummyFallback(path, options.method || 'GET', options.body) as T;
+    }
+    throw new ApiError(0, { error: err?.message || 'Network request failed or server unreachable' });
   }
 
   if (res.status === 204) return null as T;
@@ -724,8 +747,8 @@ export async function request<T = any>(path: string, options: RequestOptions = {
     }
   }
 
-  // If endpoint is 404 (endpoint unmapped or in mock mode), return dummy fallback to avoid breaking UI
-  if (res.status === 404) {
+  // If endpoint is 404 and mock mode is explicitly enabled, return dummy fallback
+  if (res.status === 404 && allowMockFallback) {
     return resolveDummyFallback(path, options.method || 'GET', options.body) as T;
   }
 
@@ -743,6 +766,7 @@ export const api = {
   put: <T = any>(p: string, body?: unknown, opts?: RequestOptions) => request<T>(p, { ...opts, method: 'PUT', body }),
   patch: <T = any>(p: string, body?: unknown, opts?: RequestOptions) => request<T>(p, { ...opts, method: 'PATCH', body }),
   del: <T = any>(p: string, opts?: RequestOptions) => request<T>(p, { ...opts, method: 'DELETE' }),
+  delete: <T = any>(p: string, opts?: RequestOptions) => request<T>(p, { ...opts, method: 'DELETE' }),
   upload: <T = any>(p: string, formData: FormData, opts?: RequestOptions) =>
     request<T>(p, { ...opts, method: 'POST', body: formData }),
 };
@@ -758,4 +782,14 @@ export function listOf<T = any>(data: any, ...keys: string[]): T[] {
     }
   }
   return [];
+}
+
+/* Defensive unwrapping for objects or lists */
+export function unwrapData<T = any>(data: any, ...keys: string[]): T {
+  if (data && typeof data === 'object') {
+    for (const k of keys) {
+      if ((data as any)[k] !== undefined) return (data as any)[k] as T;
+    }
+  }
+  return data as T;
 }

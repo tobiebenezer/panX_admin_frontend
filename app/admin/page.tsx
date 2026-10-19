@@ -88,16 +88,89 @@ export default function AdminOpsDashboardPage() {
   const [liveSuccessRate, setLiveSuccessRate] = useState('99.6%');
   const [liveQueueDepth, setLiveQueueDepth] = useState(14);
   const [stalledTxsCount, setStalledTxsCount] = useState(2);
+  const [workItems, setWorkItems] = useState<WorkItem[]>(MY_WORK_ITEMS);
+  const [providerStatuses, setProviderStatuses] = useState<any[]>(PROVIDER_STATUSES);
 
   const fetchDashboardData = async () => {
     try {
       setLoading(true);
-      await Promise.all([
-        api.get('/admin/dashboard').catch(() => null),
-        api.get('/admin/transactions?limit=5').catch(() => null),
+      const [dashRes, providersRes, approvalsRes, stalledRes] = await Promise.all([
+        api.get('/admin/control-dashboard').catch(() => api.get('/admin/dashboard').catch(() => null)),
+        api.get('/admin/providers/control-health').catch(() => api.get('/admin/providers/health').catch(() => null)),
+        api.get('/admin/approvals?status=pending').catch(() => null),
+        api.get('/admin/transactions/stalled').catch(() => null),
       ]);
+
+      if (dashRes) {
+        if (dashRes.metrics?.hourly_volume || dashRes.hourly_volume) {
+          setLiveHourlyTx(Number(dashRes.metrics?.hourly_volume || dashRes.hourly_volume));
+        }
+        if (dashRes.metrics?.success_rate || dashRes.success_rate) {
+          setLiveSuccessRate(String(dashRes.metrics?.success_rate || dashRes.success_rate));
+        }
+        if (dashRes.metrics?.queue_depth || dashRes.queue_depth) {
+          setLiveQueueDepth(Number(dashRes.metrics?.queue_depth || dashRes.queue_depth));
+        }
+      }
+
+      if (providersRes && Array.isArray(providersRes.providers || providersRes.items)) {
+        const rawProviders = providersRes.providers || providersRes.items;
+        if (rawProviders.length > 0) {
+          setProviderStatuses(
+            rawProviders.map((p: any) => ({
+              name: p.name || p.provider_name || 'Provider',
+              service: p.service || p.category || 'Rail Service',
+              status: p.status || (p.is_healthy ? 'OPERATIONAL' : 'DEGRADED'),
+              breaker: p.circuit_breaker || 'CLOSED',
+              latency: p.latency_ms ? `${p.latency_ms}ms` : '180ms',
+              success: p.success_rate ? `${p.success_rate}%` : '99.8%',
+              alert: p.alert || (p.is_degraded ? 'Degraded latency detected' : undefined),
+            }))
+          );
+        }
+      }
+
+      const newWork: WorkItem[] = [];
+      if (approvalsRes && Array.isArray(approvalsRes.items || approvalsRes.approvals)) {
+        const approvals = approvalsRes.items || approvalsRes.approvals;
+        approvals.slice(0, 3).forEach((a: any, idx: number) => {
+          newWork.push({
+            id: `appr-${a.id || idx}`,
+            type: 'APPROVAL',
+            title: `Dual-Approval Needed: ${a.action_type || a.title || 'Administrative Action'} (${a.entity_type || 'Entity'} ${a.entity_id || ''})`,
+            entityId: a.id || `APPR-${idx + 100}`,
+            assignedBy: a.requester_name || a.requester_email || 'Staff Officer',
+            slaTimeRemaining: a.sla_remaining || '30m remaining',
+            isUrgent: true,
+            actionHref: `/admin/approvals?id=${encodeURIComponent(a.id || '')}`,
+            actionLabel: 'Review & Authorize',
+          });
+        });
+      }
+
+      if (stalledRes && Array.isArray(stalledRes.items || stalledRes.transactions)) {
+        const stalled = stalledRes.items || stalledRes.transactions;
+        setStalledTxsCount(stalled.length);
+        stalled.slice(0, 2).forEach((s: any, idx: number) => {
+          newWork.push({
+            id: `stall-${s.id || idx}`,
+            type: 'TASK',
+            title: `Stalled Payment: ${s.currency || 'USD'} ${s.amount || '0'} to ${s.recipient_name || 'Beneficiary'}`,
+            entityId: s.id || `TX-${idx + 200}`,
+            assignedBy: 'Payout Gateway Monitor',
+            slaTimeRemaining: 'Immediate action',
+            isUrgent: true,
+            actionHref: `/admin/transactions/stalled?id=${encodeURIComponent(s.id || '')}`,
+            actionLabel: 'Resolve Payout',
+          });
+        });
+      }
+
+      if (newWork.length > 0) {
+        setWorkItems(newWork);
+      }
     } catch {
-      // offline fallback
+      // offline fallback maintains existing state
     } finally {
       setLoading(false);
     }
@@ -180,11 +253,11 @@ export default function AdminOpsDashboardPage() {
         <div className="card-header bg-white py-3 px-4 border-bottom d-flex align-items-center justify-content-between">
           <div className="d-flex align-items-center gap-2">
             <h6 className="m-0 fw-bold fs-15 text-dark">
-              My Work ({MY_WORK_ITEMS.length})
+              My Work ({workItems.length})
             </h6>
           </div>
           <span className="badge bg-light text-secondary border font-monospace">
-            1 Needs Approval
+            {workItems.filter((w) => w.type === 'APPROVAL').length} Needs Approval
           </span>
         </div>
 
@@ -200,7 +273,7 @@ export default function AdminOpsDashboardPage() {
               </tr>
             </thead>
             <tbody>
-              {MY_WORK_ITEMS.map((item) => (
+              {workItems.map((item) => (
                 <tr key={item.id}>
                   <td>
                     <span className="badge bg-light text-secondary border font-monospace fs-11">
@@ -256,7 +329,7 @@ export default function AdminOpsDashboardPage() {
         </div>
 
         <div className="row g-3">
-          {PROVIDER_STATUSES.map((p) => (
+          {providerStatuses.map((p) => (
             <div key={p.name} className="col-lg-4 col-md-6">
               <div className="p-3 border rounded-3 bg-white h-100 d-flex flex-column justify-content-between">
                 <div>

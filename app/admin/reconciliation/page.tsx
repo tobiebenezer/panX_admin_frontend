@@ -1,15 +1,16 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { fmtMoney, fmtDate } from '@/lib/format';
 import { useToast } from '@/components/Toast';
+import { api, listOf } from '@/lib/api';
 import { InternalNotesDrawer } from '@/components/admin/InternalNotesDrawer';
 
 interface ReconException {
   id: string;
   internalRef: string;
-  provider: 'DriveWealth' | 'YellowCard' | 'Flutterwave' | 'NIBSS';
+  provider: 'DriveWealth' | 'Quidax' | 'Fincra' | 'Verto';
   providerRef: string;
   issue: string;
   internalStatus: string;
@@ -27,8 +28,8 @@ const SAMPLE_EXCEPTIONS: ReconException[] = [
   {
     id: 'REC-EX-01',
     internalRef: 'TX-NGN-994102',
-    provider: 'Flutterwave',
-    providerRef: 'FLW-398102914',
+    provider: 'Fincra',
+    providerRef: 'FIN-398102914',
     issue: 'Status Mismatch: Internal marked COMPLETED, Provider reports PENDING_SETTLEMENT',
     internalStatus: 'COMPLETED',
     providerStatus: 'PENDING_SETTLEMENT',
@@ -59,8 +60,8 @@ const SAMPLE_EXCEPTIONS: ReconException[] = [
   {
     id: 'REC-EX-03',
     internalRef: 'TX-CRYPTO-1029',
-    provider: 'YellowCard',
-    providerRef: 'YC-DEP-77192',
+    provider: 'Quidax',
+    providerRef: 'QDX-DEP-77192',
     issue: 'Unmatched Inbound Deposit: On-chain TX detected with missing user memo',
     internalStatus: 'UNLINKED',
     providerStatus: 'CONFIRMED',
@@ -70,15 +71,17 @@ const SAMPLE_EXCEPTIONS: ReconException[] = [
     assignedOwner: 'Fatima Kyari (Compliance)',
     internalTime: '2026-10-09 13:00 UTC',
     providerTime: '2026-10-09 13:04 UTC',
-    rawPayloadSnippet: '{"txHash":"0x88fca91029...","confirmations":64,"memo":null,"destination_wallet":"0xPOOL-01"}',
+    rawPayloadSnippet: '{"txHash":"0x88fca91029...","confirmations":19,"memo":null,"destination_wallet":"0xTRON-POOL-01"}',
   },
 ];
 
 export default function ReconciliationPage() {
   const { toast } = useToast();
   const [exceptions, setExceptions] = useState<ReconException[]>(SAMPLE_EXCEPTIONS);
+  const [reconRuns, setReconRuns] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState<'exceptions' | 'records' | 'stalled'>('exceptions');
   const [selectedException, setSelectedException] = useState<ReconException | null>(null);
+  const [runningBatch, setRunningBatch] = useState(false);
 
   // Realistic Action Modal
   const [actionModal, setActionModal] = useState<{
@@ -96,34 +99,99 @@ export default function ReconciliationPage() {
   // Notes drawer
   const [notesTarget, setNotesTarget] = useState<{ id: string; title: string } | null>(null);
 
+  const loadReconData = useCallback(() => {
+    Promise.all([
+      api.get('/admin/transactions/stalled').catch(() => null),
+      api.get('/admin/investments/reconciliation/runs').catch(() => null),
+    ]).then(([stalledRes, runsRes]) => {
+      const stalledItems = listOf(stalledRes, 'transactions', 'items');
+      const runs = listOf(runsRes, 'runs', 'items');
+      if (runs.length > 0) setReconRuns(runs);
+
+      if (stalledItems.length > 0) {
+        setExceptions(
+          stalledItems.map((st: any, idx: number) => ({
+            id: `REC-EX-${st.id ? st.id.slice(0, 6) : idx + 1}`,
+            internalRef: st.id || `TXN-${idx + 1}`,
+            provider: (st.source_network ? 'Quidax' : st.destination_type === 'equities' ? 'DriveWealth' : 'Fincra') as any,
+            providerRef: st.provider_ref || st.failure_code || 'PROV-REF-PENDING',
+            issue: st.failure_reason || st.failure_code || 'Provider status mismatch awaiting confirmation',
+            internalStatus: st.current_state || 'STALLED',
+            providerStatus: 'PENDING_CLEARING',
+            amount: Number(st.input_amount || st.output_amount || 0),
+            currency: st.input_asset_or_currency || st.input_asset || 'NGN',
+            stalledDuration: '> 30m',
+            assignedOwner: 'Treasury & Recon Desk',
+            internalTime: fmtDate(st.created_at, true),
+            providerTime: fmtDate(st.updated_at || st.created_at, true),
+            rawPayloadSnippet: JSON.stringify(st),
+          }))
+        );
+      } else {
+        const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+        setExceptions(allowMock ? SAMPLE_EXCEPTIONS : []);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    loadReconData();
+  }, [loadReconData]);
+
   const handleOpenAction = (item: ReconException, type: 're-query' | 'match' | 'refund' | 'write-off') => {
     setActionModal({ isOpen: true, type, item });
     setBankSessionId('');
   };
 
-  const handleExecuteAction = () => {
+  const handleRunBatchReconcile = async () => {
+    setRunningBatch(true);
+    try {
+      await api.post('/admin/investments/reconciliation/run', {});
+      toast('success', 'Automated reconciliation run executed. Ledger matched against broker statements.');
+      loadReconData();
+    } catch (err: any) {
+      toast('error', err?.payload?.error || err?.message || 'Failed to trigger reconciliation run');
+    } finally {
+      setRunningBatch(false);
+    }
+  };
+
+  const handleExecuteAction = async () => {
     if (!actionModal.item) return;
     setIsSubmitting(true);
     const item = actionModal.item;
 
-    setTimeout(() => {
-      setIsSubmitting(false);
-      setActionModal({ isOpen: false, type: 're-query', item: null });
+    try {
+      let resolutionAction: 'force_complete' | 'retry' | 'reverse' = 'retry';
+      let reason = 'Reconciliation intervention';
 
       if (actionModal.type === 're-query') {
-        toast('success', `Provider status re-queried: ${item.provider} confirms settlement. Exception cleared.`);
-        setExceptions((prev) => prev.filter((e) => e.id !== item.id));
+        resolutionAction = 'retry';
+        reason = `Re-queried ${item.provider} status: settlement verification retry.`;
       } else if (actionModal.type === 'match') {
-        toast('success', `Settlement reference ${bankSessionId || 'SESSION-99120'} matched. Ledger balanced.`);
-        setExceptions((prev) => prev.filter((e) => e.id !== item.id));
+        resolutionAction = 'force_complete';
+        reason = `Manually matched bank session ID ${bankSessionId || 'SESSION-CLEAR'}.`;
       } else if (actionModal.type === 'refund') {
-        toast('success', `Refund of ${fmtMoney(item.amount, item.currency)} credited to customer wallet.`);
-        setExceptions((prev) => prev.filter((e) => e.id !== item.id));
+        resolutionAction = 'reverse';
+        reason = refundReason.trim();
       } else if (actionModal.type === 'write-off') {
-        toast('success', `Micro-variance of ${fmtMoney(0.75, item.currency)} written off to GL Fee Variance.`);
-        setExceptions((prev) => prev.filter((e) => e.id !== item.id));
+        resolutionAction = 'force_complete';
+        reason = writeOffReason.trim();
       }
-    }, 600);
+
+      await api.post(`/admin/transactions/${encodeURIComponent(item.internalRef)}/resolve`, {
+        action: resolutionAction,
+        reason,
+      });
+
+      toast('success', `Intervention executed: ${item.internalRef} reconciled.`);
+      setActionModal({ isOpen: false, type: 're-query', item: null });
+      loadReconData();
+    } catch (err: any) {
+      toast('error', err?.payload?.error || err?.message || 'Reconciliation intervention failed');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -132,15 +200,17 @@ export default function ReconciliationPage() {
       <div className="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
         <div>
           <h4 className="fw-bold fs-20 text-dark m-0">Reconciliation Desk</h4>
+          <small className="text-muted fs-12">Automated multi-rail matching between internal double-entry ledger and upstream partner statements.</small>
         </div>
 
         <div className="d-flex align-items-center gap-2">
           <button
             type="button"
-            className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1"
-            onClick={() => toast('info', 'Triggered automated reconcile batch.')}
+            className="btn btn-primary btn-sm d-flex align-items-center gap-1"
+            disabled={runningBatch}
+            onClick={handleRunBatchReconcile}
           >
-            <i className="ti ti-refresh" /> Run Batch Reconcile
+            <i className="ti ti-refresh" /> {runningBatch ? 'Reconciling...' : 'Run Batch Reconcile'}
           </button>
           <Link href="/admin/approvals" className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
             <i className="ti ti-checklist" /> Approvals

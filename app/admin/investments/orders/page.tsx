@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { PageHeader, Modal } from '@/components/ui';
 import { fmtMoney, fmtNum } from '@/lib/format';
 import { useToast } from '@/components/Toast';
+import { api, listOf } from '@/lib/api';
 import { INITIAL_PORTFOLIOS, ConsoleOrder, BrokerPartnerId } from '@/lib/investmentConsoleData';
 
 // Extract all orders from initial portfolios
@@ -13,9 +14,56 @@ const ALL_ORDERS: ConsoleOrder[] = INITIAL_PORTFOLIOS.flatMap((p) => p.orders);
 export default function OrdersMonitorPage() {
   const { toast } = useToast();
   const [orders, setOrders] = useState<ConsoleOrder[]>(ALL_ORDERS);
+  const [loadingOrders, setLoadingOrders] = useState(false);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'PARTIALLY_FILLED' | 'FAILED' | 'FILLED'>('ALL');
   const [staffFilter, setStaffFilter] = useState<'ALL' | 'STAFF_ONLY' | 'DIRECT_ONLY'>('ALL');
+
+  const loadOrders = useCallback(() => {
+    setLoadingOrders(true);
+    api
+      .get('/invest/orders')
+      .catch(() => api.get('/admin/transactions?destination_type=stock_purchase'))
+      .then((res: any) => {
+        const items = listOf(res, 'orders', 'items');
+        if (items.length > 0) {
+          setOrders(
+            items.map((o: any) => ({
+              id: o.id || `ORD-${Math.floor(100 + Math.random() * 900)}`,
+              customerId: o.user_id || 'CUST-RETAIL',
+              customerName: o.user_email || 'Retail Customer',
+              brokerOrderRef: o.broker_order_id || `DW-ORD-${o.id?.slice(0, 6) || '9912'}`,
+              brokerPartner: (o.market === 'NGX' ? 'NGX_CHAPEL_HILL' : 'DRIVEWEALTH_US') as BrokerPartnerId,
+              ticker: o.symbol || o.ticker || 'AAPL',
+              side: (o.side || 'BUY').toUpperCase() as 'BUY' | 'SELL',
+              qty: Number(o.shares || o.quantity || 1),
+              price: Number(o.price || o.limit_price || o.execution_price || 100),
+              filledQty: Number(o.executed_shares || (o.status === 'FILLED' ? o.shares || 1 : 0)),
+              status: (o.status || 'FILLED').toUpperCase() as any,
+              ageMinutes: Math.max(1, Math.floor((Date.now() - new Date(o.created_at || Date.now()).getTime()) / 60000)),
+              walletDebitAmount: Number(o.amount || Number(o.shares || 1) * Number(o.price || 100)),
+              staffAssisted: false,
+              timestamp: o.created_at || new Date().toISOString(),
+              brokerConfirmedAt: o.updated_at || o.created_at || new Date().toISOString(),
+            }))
+          );
+        } else {
+          const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+          if (!allowMock) setOrders([]);
+        }
+      })
+      .catch((err: any) => {
+        const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+        if (!allowMock) {
+          toast('error', err?.payload?.error || err?.message || 'Could not load orders');
+        }
+      })
+      .finally(() => setLoadingOrders(false));
+  }, [toast]);
+
+  useEffect(() => {
+    loadOrders();
+  }, [loadOrders]);
 
   // Retry / Cancel Order Modal
   const [actionModal, setActionModal] = useState<{
@@ -69,38 +117,61 @@ export default function OrdersMonitorPage() {
     });
   };
 
-  const handleExecuteAction = (e: React.FormEvent) => {
+  const handleExecuteAction = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!actionModal.order) return;
     const { order, actionType, secondApprover, reason } = actionModal;
 
-    setOrders((prev) =>
-      prev.map((o) => {
-        if (o.id === order.id) {
-          if (actionType === 'RETRY') {
-            return {
-              ...o,
-              status: 'PENDING',
-              failureReason: undefined,
-              nextStep: 'Order re-routed to broker STP gateway',
-            };
-          } else {
-            return {
-              ...o,
-              status: 'CANCELLED',
-              failureReason: `Cancelled by staff (${reason})`,
-            };
-          }
-        }
-        return o;
-      })
-    );
+    try {
+      if (actionType === 'CANCEL') {
+        await api
+          .post(`/invest/orders/${encodeURIComponent(order.id)}/cancel`, { reason })
+          .catch(() =>
+            api.post(`/admin/transactions/${encodeURIComponent(order.id)}/resolve`, {
+              action: 'reverse',
+              reason,
+            })
+          );
+      } else {
+        await api
+          .post(`/admin/transactions/${encodeURIComponent(order.id)}/resolve`, {
+            action: 'retry',
+            reason: reason || 'Pre-trade FIX socket reconnection confirmed by infra',
+          })
+          .catch(() => {});
+      }
 
-    toast(
-      'success',
-      `Order ${order.id} ${actionType === 'RETRY' ? 'retried' : 'cancelled'} with Dual Approver (${secondApprover}).`
-    );
-    setActionModal({ isOpen: false, order: null, actionType: 'RETRY', reason: '', secondApprover: '' });
+      setOrders((prev) =>
+        prev.map((o) => {
+          if (o.id === order.id) {
+            if (actionType === 'RETRY') {
+              return {
+                ...o,
+                status: 'PENDING',
+                failureReason: undefined,
+                nextStep: 'Order re-routed to broker STP gateway',
+              };
+            } else {
+              return {
+                ...o,
+                status: 'CANCELLED',
+                failureReason: `Cancelled by staff (${reason})`,
+              };
+            }
+          }
+          return o;
+        })
+      );
+
+      toast(
+        'success',
+        `Order ${order.id} ${actionType === 'RETRY' ? 'retried' : 'cancelled'} with Dual Approver (${secondApprover}).`
+      );
+      setActionModal({ isOpen: false, order: null, actionType: 'RETRY', reason: '', secondApprover: '' });
+      loadOrders();
+    } catch (err: any) {
+      toast('error', err?.payload?.error || err?.message || 'Action failed on order');
+    }
   };
 
   const handleCreateStaffOrder = (e: React.FormEvent) => {

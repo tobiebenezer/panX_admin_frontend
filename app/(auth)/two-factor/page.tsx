@@ -43,7 +43,7 @@ export default function TwoFactorPage() {
       });
       setTokens(data.tokens?.access_token, data.tokens?.refresh_token);
       sessionStorage.removeItem('pae_mfa_ticket');
-      router.replace('/');
+      router.replace('/admin');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Verification failed');
       setPending(false);

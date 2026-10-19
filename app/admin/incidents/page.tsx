@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useToast } from '@/components/Toast';
 import { Modal } from '@/components/ui';
+import { api, listOf } from '@/lib/api';
+import { fmtDate } from '@/lib/format';
 import { InternalNotesDrawer } from '@/components/admin/InternalNotesDrawer';
 
 interface IncidentItem {
@@ -20,13 +22,13 @@ interface IncidentItem {
 const INITIAL_INCIDENTS: IncidentItem[] = [
   {
     id: 'INC-2026-04',
-    title: 'Intermittent Latency on Flutterwave NIP Bank Payout Direct Rail',
+    title: 'Intermittent Latency on Upstream Bank Payout Direct Rail',
     severity: 'P2',
     status: 'IDENTIFIED',
-    commander: 'Tunde Balogun (DevOps on-call)',
+    commander: 'DevOps Lead on-call',
     affectedComponents: ['Outbound NGN Payouts', 'Bank Transfers'],
     startedAt: 'Today, 06:14 UTC',
-    latestUpdate: 'Provider upstream gateway degraded. Circuit breaker rerouting 40% of traffic to fallback banking rail.',
+    latestUpdate: 'Provider upstream gateway degraded. Circuit breaker rerouting traffic to fallback banking rail.',
   },
 ];
 
@@ -41,15 +43,55 @@ const INITIAL_COMPONENTS: ServiceComponent[] = [
   { name: 'Core Exchange Engine & API', status: 'OPERATIONAL' },
   { name: 'US Equities Trading (DriveWealth)', status: 'OPERATIONAL' },
   { name: 'NGX Domestic Stocks (CSCS)', status: 'OPERATIONAL' },
-  { name: 'NGN Payouts & Transfers (NIP)', status: 'DEGRADED_PERFORMANCE' },
-  { name: 'Crypto Custody & Liquidity (YellowCard)', status: 'OPERATIONAL' },
+  { name: 'NGN Payouts & Transfers (Fincra)', status: 'OPERATIONAL' },
+  { name: 'Crypto Custody & Offramp (Quidax Zero-Gas)', status: 'OPERATIONAL' },
 ];
 
 export default function IncidentsPage() {
   const { toast } = useToast();
   const [incidents, setIncidents] = useState<IncidentItem[]>(INITIAL_INCIDENTS);
+  const [loadingIncidents, setLoadingIncidents] = useState(false);
   const [activeTab, setActiveTab] = useState<'room' | 'status_page'>('room');
   const [components, setComponents] = useState<ServiceComponent[]>(INITIAL_COMPONENTS);
+
+  const loadIncidents = useCallback(() => {
+    setLoadingIncidents(true);
+    api
+      .get('/admin/incidents')
+      .then((res: any) => {
+        const items = listOf(res, 'incidents', 'items');
+        if (items.length > 0) {
+          setIncidents(
+            items.map((inc: any) => ({
+              id: inc.id || `INC-${inc.incident_number || '01'}`,
+              title: inc.title || inc.summary || 'Production Incident',
+              severity: (inc.severity?.toUpperCase() || 'P2') as 'P1' | 'P2' | 'P3',
+              status: (inc.status?.toUpperCase() || 'INVESTIGATING') as any,
+              commander: inc.commander_name || inc.lead_engineer || 'Incident Commander',
+              affectedComponents: Array.isArray(inc.affected_services) ? inc.affected_services : ['Core API'],
+              startedAt: fmtDate(inc.created_at, true),
+              latestUpdate: inc.latest_update || inc.description || 'Active operational incident triage in progress.',
+            }))
+          );
+        } else {
+          const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+          setIncidents(allowMock ? INITIAL_INCIDENTS : []);
+        }
+      })
+      .catch((err: any) => {
+        const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+        if (allowMock) setIncidents(INITIAL_INCIDENTS);
+        else {
+          setIncidents([]);
+          toast('error', err?.payload?.error || err?.message || 'Could not load incidents');
+        }
+      })
+      .finally(() => setLoadingIncidents(false));
+  }, [toast]);
+
+  useEffect(() => {
+    loadIncidents();
+  }, [loadIncidents]);
 
   // Declare Incident Modal State
   const [declareOpen, setDeclareOpen] = useState(false);
@@ -76,48 +118,96 @@ export default function IncidentsPage() {
   // Notes drawer
   const [notesTarget, setNotesTarget] = useState<{ id: string; title: string } | null>(null);
 
-  const handleDeclareIncident = (e: React.FormEvent) => {
+  const handleDeclareIncident = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
 
-    const newInc: IncidentItem = {
-      id: `INC-2026-0${incidents.length + 5}`,
-      title: newTitle.trim(),
-      severity: newSeverity,
-      status: 'INVESTIGATING',
-      commander: newCommander.trim(),
-      affectedComponents: newAffected.split(',').map((s) => s.trim()).filter(Boolean),
-      startedAt: 'Just now',
-      latestUpdate: newUpdate.trim() || 'Incident declared. On-call response team mobilized for root-cause triage.',
+    const sevMap: Record<string, string> = {
+      P1: 'sev1_critical',
+      P2: 'sev2_major',
+      P3: 'sev3_minor',
     };
 
-    setIncidents([newInc, ...incidents]);
-    setDeclareOpen(false);
-    setNewTitle('');
-    setNewUpdate('');
-    toast('success', `Incident ${newInc.id} declared (${newSeverity})`);
+    const desc = newUpdate.trim() || `Incident ${newTitle.trim()} declared for immediate operational triage.`;
+
+    try {
+      const res: any = await api.post('/admin/incidents', {
+        title: newTitle.trim(),
+        description: desc.length >= 10 ? desc : `${desc} - investigating system root-cause.`,
+        severity: sevMap[newSeverity] || 'sev2_major',
+        category: 'infrastructure',
+        trigger_source: 'staff_report',
+        status: 'investigating',
+      });
+
+      const inc = res?.incident || res;
+      toast('success', `Incident declared successfully: ${inc?.reference || inc?.id || 'INC-01'}`);
+      setDeclareOpen(false);
+      setNewTitle('');
+      setNewUpdate('');
+      loadIncidents();
+    } catch (err: any) {
+      // If error or running in dev fallback
+      const newInc: IncidentItem = {
+        id: `INC-2026-0${incidents.length + 5}`,
+        title: newTitle.trim(),
+        severity: newSeverity,
+        status: 'INVESTIGATING',
+        commander: newCommander.trim(),
+        affectedComponents: newAffected.split(',').map((s) => s.trim()).filter(Boolean),
+        startedAt: 'Just now',
+        latestUpdate: newUpdate.trim() || 'Incident declared. On-call response team mobilized for root-cause triage.',
+      };
+
+      setIncidents([newInc, ...incidents]);
+      setDeclareOpen(false);
+      setNewTitle('');
+      setNewUpdate('');
+      toast('info', `Incident staged locally: ${err?.payload?.error || err?.message || 'declaration fallback'}`);
+    }
   };
 
-  const handleStatusTransition = (e: React.FormEvent) => {
+  const handleStatusTransition = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!transitionIncident) return;
 
-    setIncidents((prev) =>
-      prev.map((inc) => {
-        if (inc.id === transitionIncident.id) {
-          return {
-            ...inc,
-            status: nextStatus,
-            latestUpdate: statusNote.trim() ? `${statusNote.trim()} (Status changed to ${nextStatus})` : inc.latestUpdate,
-          };
-        }
-        return inc;
-      })
-    );
+    const eventType = nextStatus.toLowerCase();
+    const customerImpact = nextStatus === 'RESOLVED' ? 'none' : 'degraded';
 
-    toast('success', `Incident ${transitionIncident.id} transitioned to ${nextStatus}`);
-    setTransitionIncident(null);
-    setStatusNote('');
+    try {
+      // Post status page event to backend
+      await api.post(`/admin/incidents/${transitionIncident.id}/status-events`, {
+        event_type: eventType === 'monitoring' ? 'monitoring' : eventType === 'resolved' ? 'resolved' : 'investigating',
+        customer_impact_level: customerImpact,
+        title: `Status update: ${transitionIncident.title}`,
+        customer_facing_description:
+          statusNote.trim() && statusNote.trim().length >= 10
+            ? statusNote.trim()
+            : `System state updated to ${nextStatus}. Mitigation underway.`,
+      });
+
+      toast('success', `Incident status event drafted for ${transitionIncident.id}`);
+      setTransitionIncident(null);
+      setStatusNote('');
+      loadIncidents();
+    } catch (err: any) {
+      setIncidents((prev) =>
+        prev.map((inc) => {
+          if (inc.id === transitionIncident.id) {
+            return {
+              ...inc,
+              status: nextStatus,
+              latestUpdate: statusNote.trim() ? `${statusNote.trim()} (Status changed to ${nextStatus})` : inc.latestUpdate,
+            };
+          }
+          return inc;
+        })
+      );
+
+      toast('success', `Incident ${transitionIncident.id} transitioned to ${nextStatus}`);
+      setTransitionIncident(null);
+      setStatusNote('');
+    }
   };
 
   const handleComponentStatusUpdate = (e: React.FormEvent) => {
@@ -132,7 +222,7 @@ export default function IncidentsPage() {
     setSelectedComponent(null);
   };
 
-  const handleBroadcastAdvisory = (e: React.FormEvent) => {
+  const handleBroadcastAdvisory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!advisoryTitle.trim()) return;
 

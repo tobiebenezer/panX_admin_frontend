@@ -107,19 +107,50 @@ export default function AdminPricingPage() {
   }
 
   const handleToggleCorridorState = (c: any) => {
-    const isPaused = c.status === 'paused';
+    const isPaused = c.status === 'paused' || c.is_active === false;
     const nextState = isPaused ? 'active' : 'paused';
+    const corridorId = c.code || c.corridor_id;
 
-    setCorridors((prev) =>
-      (prev || []).map((item) =>
-        (item.code === c.code || item.corridor_id === c.corridor_id) ? { ...item, status: nextState } : item
+    api
+      .patch(`/admin/market-controls/corridors/${encodeURIComponent(corridorId)}`, {
+        is_active: nextState === 'active',
+      })
+      .catch(() =>
+        api.post(`/admin/market-controls/corridors/${encodeURIComponent(corridorId)}/toggle`, {
+          is_active: nextState === 'active',
+        })
       )
-    );
-
-    toast(
-      nextState === 'paused' ? 'warning' : 'success',
-      `Corridor ${c.code || c.corridor_id} ${nextState === 'paused' ? 'paused for volatility protection' : 'resumed'}`
-    );
+      .then(() => {
+        setCorridors((prev) =>
+          (prev || []).map((item) =>
+            item.code === c.code || item.corridor_id === c.corridor_id
+              ? { ...item, status: nextState, is_active: nextState === 'active' }
+              : item
+          )
+        );
+        toast(
+          nextState === 'paused' ? 'warning' : 'success',
+          `Corridor ${corridorId} ${nextState === 'paused' ? 'paused for volatility protection' : 'resumed'}`
+        );
+      })
+      .catch((err: any) => {
+        const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+        if (allowMock) {
+          setCorridors((prev) =>
+            (prev || []).map((item) =>
+              item.code === c.code || item.corridor_id === c.corridor_id
+                ? { ...item, status: nextState, is_active: nextState === 'active' }
+                : item
+            )
+          );
+          toast(
+            nextState === 'paused' ? 'warning' : 'success',
+            `Corridor ${corridorId} ${nextState === 'paused' ? 'paused for volatility protection' : 'resumed'} (mock mode)`
+          );
+        } else {
+          toast('error', err?.payload?.error || err?.message || 'Failed to toggle corridor status');
+        }
+      });
   };
 
   const handleSaveCorridorAdjust = (e: FormEvent) => {
