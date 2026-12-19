@@ -1,6 +1,6 @@
 'use client';
 
-/* Auth split-screen layout: branded left panel + form on the right.
+/* Auth split-screen layout: form and exchange illustration.
  * Redirects signed-in users to the dashboard. */
 
 import { ReactNode, useEffect } from 'react';
@@ -16,74 +16,35 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
   }, [router]);
 
   return (
-    <div className="position-relative min-vh-100 overflow-hidden bg-body-tertiary">
-      {/* Paces Decorative Background SVGs */}
-      <div className="position-absolute top-0 end-0 d-none d-md-block opacity-75" style={{ pointerEvents: 'none', maxWidth: '450px' }}>
-        <img src="/paces/images/auth-card-bg.svg" className="img-fluid" alt="auth-bg-top" />
-      </div>
-      <div className="position-absolute bottom-0 start-0 d-none d-md-block opacity-75" style={{ pointerEvents: 'none', maxWidth: '450px', transform: 'rotate(180deg)' }}>
-        <img src="/paces/images/auth-card-bg.svg" className="img-fluid" alt="auth-bg-bottom" />
-      </div>
-
-      <div className="auth-box d-flex align-items-center min-vh-100 py-4 py-md-5">
-        <div className="container-xxl">
-          <div className="row align-items-center justify-content-center">
-            <div className="col-xl-10 col-lg-11">
-              <div className="card shadow-lg border-0 overflow-hidden" style={{ borderRadius: '16px' }}>
-                <div className="row justify-content-between g-0">
-                  {/* Left Column: Form Content */}
-                  <div className="col-lg-6">
-                    <div className="card-body p-4 p-sm-5">
-                      <div className="auth-brand text-center mb-4">
-                        <Link href="/" className="d-inline-flex align-items-center gap-2 text-decoration-none">
-                          <img src="/paces/images/logo-sm.png" alt="PanaX" height="32" />
-                          <span className="fs-22 fw-bold text-dark">
-                            Pana<span className="text-primary">X</span>
-                          </span>
-                        </Link>
-                      </div>
-                      {children}
-                    </div>
-                  </div>
-
-                  {/* Right Column: Hero Side Banner */}
-                  <div className="col-lg-6 d-none d-lg-block">
-                    <div
-                      className="h-100 position-relative card-side-img overflow-hidden"
-                      style={{
-                        backgroundImage: 'url(/paces/images/auth.jpg)',
-                        backgroundSize: 'cover',
-                        backgroundPosition: 'center',
-                        minHeight: '520px',
-                      }}
-                    >
-                      <div className="p-4 p-xl-5 card-img-overlay auth-overlay d-flex flex-column justify-content-end text-white">
-                        <span className="badge bg-primary text-white mb-3 align-self-start px-3 py-2 rounded-pill fs-12">
-                          <i className="ti ti-bolt me-1" /> Instant Payouts
-                        </span>
-                        <h3 className="text-white fw-bold mb-2">Move money across Africa in minutes</h3>
-                        <p className="text-white-50 fs-14 mb-4">
-                          Crypto-to-fiat exchange · NGN ZAR KES GHS TZS UGX RWF XOF XAF · Bank, mobile money &amp; USSD payouts.
-                        </p>
-                        <div className="d-flex align-items-center gap-4 text-white-50 fs-13">
-                          <div className="d-flex align-items-center gap-1">
-                            <i className="ti ti-shield-check text-primary fs-16" />
-                            <span className="text-white">Regulated &amp; Audited</span>
-                          </div>
-                          <div className="d-flex align-items-center gap-1">
-                            <i className="ti ti-device-mobile text-primary fs-16" />
-                            <span className="text-white">USSD &amp; Mobile Money</span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+    <main className="access">
+      <section className="access-form">
+        <div className="access-content">
+          <Link href="/" className="access-brand">
+            <img src="/branding/kobotap-wordmark-color.svg" alt="Kobotap" />
+          </Link>
+          {children}
         </div>
-      </div>
-    </div>
+      </section>
+      <aside className="access-art">
+        <div className="access-copy">
+          <h2>Move money <span>across Africa</span></h2>
+          <p>Exchange crypto for local currency and send payouts to bank accounts or mobile wallets.</p>
+        </div>
+        <svg viewBox="0 0 800 800" aria-hidden="true">
+          <circle cx="400" cy="400" r="364" fill="none" stroke="#beffdc" strokeOpacity=".2" />
+          <circle cx="400" cy="400" r="413" fill="none" stroke="#beffdc" strokeOpacity=".14" />
+          <image href="/branding/globe.svg" width="800" height="800" />
+          <g fill="none" stroke="#d7ffb8" strokeWidth="2">
+            <path d="M354 421 Q120 50 59 307 M354 421 Q449 203 542 417 Q700 72 771 270 M354 421 Q540 311 514 557" />
+          </g>
+          {[[354,421],[542,417],[514,557]].map(([x,y]) => (
+            <g key={x} transform={`translate(${x} ${y})`}>
+              <circle r="16" fill="#063b30" stroke="#acffad" />
+              <circle r="7" fill="#d3ff94" />
+            </g>
+          ))}
+        </svg>
+      </aside>
+    </main>
   );
 }

@@ -25,7 +25,7 @@ export default function ResetPasswordPage() {
         code: code.trim(),
         new_password: newPassword,
       });
-      toast('success', 'Password updated — sign in with your new password.');
+      toast('success', 'Sign in with your new password.');
       setTimeout(() => router.replace('/login'), 900);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Reset failed');
@@ -35,8 +35,8 @@ export default function ResetPasswordPage() {
 
   return (
     <>
-      <div className="text-center mb-4">
-        <h4 className="fw-bold text-dark">Set a new password 🔒</h4>
+      <div className="mb-4">
+        <h1>Set a new password</h1>
         <p className="text-muted fs-14">Enter the code you received and choose a strong password</p>
       </div>
 
@@ -92,7 +92,7 @@ export default function ResetPasswordPage() {
             {pending ? (
               <><span className="spinner-border spinner-border-sm me-2" /> Resetting…</>
             ) : (
-              <><i className="ti ti-check me-1" /> Reset password</>
+              <>Reset password</>
             )}
           </button>
         </div>
@@ -100,7 +100,7 @@ export default function ResetPasswordPage() {
 
       <div className="text-center mt-4">
         <Link href="/login" className="text-decoration-underline link-offset-3 text-muted fs-14">
-          <i className="ti ti-arrow-left me-1" /> Back to sign in
+          Back to sign in
         </Link>
       </div>
     </>

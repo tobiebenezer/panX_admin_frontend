@@ -28,7 +28,7 @@ export default function VerifyEmailPage() {
     setPending(true);
     try {
       await api.post('/auth/verify-contact', { ticket, code });
-      toast('success', 'Verified — please sign in.');
+      toast('success', 'Contact verified. Please sign in.');
       setTimeout(() => router.replace('/login'), 800);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Verification failed');
@@ -46,11 +46,8 @@ export default function VerifyEmailPage() {
 
   return (
     <>
-      <div className="text-center mb-4">
-        <div className="avatar-lg bg-primary-subtle text-primary rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style={{ width: 56, height: 56 }}>
-          <i className="ti ti-mail-check fs-24" />
-        </div>
-        <h4 className="fw-bold text-dark">Verify your contact ✉️</h4>
+      <div className="mb-4">
+        <h1>Verify your contact</h1>
         <p className="text-muted fs-14 mb-0">Enter the one-time code we sent you</p>
       </div>
 
@@ -68,7 +65,7 @@ export default function VerifyEmailPage() {
             {pending ? (
               <><span className="spinner-border spinner-border-sm me-2" /> Verifying…</>
             ) : (
-              <><i className="ti ti-shield-check me-1" /> Verify</>
+              <>Verify</>
             )}
           </button>
         </div>

@@ -42,20 +42,11 @@ interface Notif {
 function Brand({ home }: { home: string }) {
   return (
     <Link href={home} className="logo d-flex align-items-center gap-2 text-decoration-none py-1">
-      <div
-        className="rounded-circle d-flex align-items-center justify-content-center text-white fw-bold flex-shrink-0"
-        style={{
-          width: 32,
-          height: 32,
-          backgroundColor: '#16B364',
-          fontSize: 15,
-        }}
-      >
-        P
-      </div>
-      <div className="d-flex flex-column leading-none">
-        <span className="fw-bold fs-16 text-dark tracking-tight">PanaX</span>
-      </div>
+      <img
+        src="/branding/kobotap-wordmark-color.svg"
+        alt="Kobotap"
+        style={{ height: 38, width: 'auto' }}
+      />
     </Link>
   );
 }
@@ -372,7 +363,7 @@ function Splash() {
         <div className="spinner-border text-primary mb-3" role="status" style={{ width: '2.5rem', height: '2.5rem' }}>
           <span className="visually-hidden">Loading…</span>
         </div>
-        <div className="fs-13 text-muted fw-medium font-monospace">Synchronizing Control Room Desks…</div>
+        <div className="fs-13 text-muted fw-medium font-monospace">Loading…</div>
       </div>
     </div>
   );
@@ -418,6 +409,12 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
   /* ⌘K shortcut listener */
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+        setNotifOpen(false);
+        setRoleMenuOpen(false);
+        if (document.documentElement.classList.contains('sidebar-enable')) closeMobile();
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCommandBarOpen((v) => !v);
@@ -505,27 +502,7 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
       <div className="page-container">
         {/* Unified Sticky Header Container */}
         <div className="sticky-header-container">
-          {/* Environment Staging Banner */}
-          {kind === 'admin' && (
-          <div className="environment-banner-staging d-flex align-items-center justify-content-between px-3 py-1">
-            <div className="d-flex align-items-center gap-2">
-              <span
-                className="badge rounded-pill fw-semibold"
-                style={{ backgroundColor: '#E2E8F0', color: '#475467', fontSize: '10px' }}
-              >
-                STAGING
-              </span>
-              <span className="text-secondary" style={{ fontSize: '12px' }}>
-                Simulated provider sandboxes active
-              </span>
-            </div>
-            <div className="d-flex align-items-center gap-3 fs-11 text-muted">
-              <span className="d-none d-md-inline">Dual Control: Active</span>
-              <span className="d-none d-md-inline">PII Guard: Logged</span>
-              <span className="font-monospace text-muted">v1.4.2</span>
-            </div>
-          </div>
-        )}
+          {process.env.NEXT_PUBLIC_API_MOCK === '1' && <div className="demo-bar">Demo mode</div>}
 
         {/* Impersonation Banner if active (6.4) */}
         {impersonatingUser && (
@@ -553,13 +530,7 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
               {/* Topbar Brand Logo for mobile */}
               <div className="logo-topbar d-lg-none">
                 <Link href={kind === 'admin' ? '/admin' : '/'} className="d-flex align-items-center gap-2 text-decoration-none">
-                  <div
-                    className="rounded-circle d-flex align-items-center justify-content-center text-white fw-bold"
-                    style={{ width: 28, height: 28, backgroundColor: '#16B364', fontSize: 13 }}
-                  >
-                    P
-                  </div>
-                  <span className="fw-bold fs-16 text-dark">PanaX</span>
+                  <img src="/branding/kobotap-wordmark-color.svg" alt="Kobotap" style={{ height: 24, width: 'auto' }} />
                 </Link>
               </div>
 
@@ -573,21 +544,9 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
                 <i className="ti ti-menu-4 fs-18"></i>
               </button>
 
-              {/* Quick Search triggering CommandBarModal */}
-              <div
-                className="app-search d-none d-xl-flex cursor-pointer"
-                onClick={() => setCommandBarOpen(true)}
-                style={{ cursor: 'pointer' }}
-              >
-                <input
-                  type="text"
-                  readOnly
-                  className="form-control rounded-pill topbar-search cursor-pointer"
-                  placeholder="Global search: tx, users, orders… (⌘K)"
-                  onClick={() => setCommandBarOpen(true)}
-                />
-                <i className="ti ti-search app-search-icon text-muted"></i>
-              </div>
+              <button type="button" className="workspace-search" aria-label="Search" onClick={() => setCommandBarOpen(true)}>
+                <i className="ti ti-search" /><span>Search</span><kbd>Ctrl K</kbd>
+              </button>
             </div>
 
             <div className="d-flex align-items-center gap-2">
@@ -600,7 +559,7 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
                     onClick={() => setRoleMenuOpen(!roleMenuOpen)}
                   >
                     <i className="ti ti-user-shield text-muted" />
-                    <span>Role: {activeRole.toUpperCase()}</span>
+                    <span>Role: {activeRole}</span>
                   </button>
                   {roleMenuOpen && (
                     <div
@@ -651,6 +610,7 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
                 <button
                   type="button"
                   className="topbar-link btn btn-link d-flex align-items-center gap-2 p-1 text-reset text-decoration-none"
+                  aria-label="Account menu" aria-expanded={menuOpen}
                   onClick={() => setMenuOpen((v) => !v)}
                 >
                   <AvatarInitials
@@ -748,13 +708,13 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
             <div className="container-fluid">
               <div className="row align-items-center">
                 <div className="col-md-6 text-center text-md-start">
-                  © {new Date().getFullYear()} <span className="fw-semibold">Pan-African Exchange / Apex Finance</span> · Institutional Back Office
+                  © {new Date().getFullYear()} <span className="fw-semibold">Kobotap</span>
                 </div>
                 <div className="col-md-6">
                   <div className="d-none d-md-flex justify-content-end gap-3">
                     <span className="text-muted fs-12">Secured with ISO 27001 Dual-Control</span>
-                    <Link href="/admin/legal" className="link-reset text-muted fs-12">Regulatory Register</Link>
-                    <Link href="/admin/incidents" className="link-reset text-muted fs-12">Status Page</Link>
+                    <Link href="/admin/legal" className="link-reset text-muted fs-12">Regulatory register</Link>
+                    <Link href="/admin/incidents" className="link-reset text-muted fs-12">Status page</Link>
                   </div>
                 </div>
               </div>
@@ -764,7 +724,7 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
       </div>
 
       {/* Global Command Bar Modal (⌘K) */}
-      <CommandBarModal isOpen={commandBarOpen} onClose={() => setCommandBarOpen(false)} />
+      {commandBarOpen && <CommandBarModal isOpen onClose={() => setCommandBarOpen(false)} />}
     </div>
   );
 }

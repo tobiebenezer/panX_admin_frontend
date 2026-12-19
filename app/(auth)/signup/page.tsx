@@ -63,7 +63,7 @@ export default function SignupPage() {
     ev.preventDefault();
     try {
       await api.post('/auth/verify-contact', { ticket, code });
-      toast('success', 'Contact verified — please sign in.');
+      toast('success', 'Contact verified. Please sign in.');
       router.replace('/login');
     } catch (err) {
       toast('error', err instanceof Error ? err.message : 'Verification failed');
@@ -79,11 +79,8 @@ export default function SignupPage() {
   if (step === 'verify') {
     return (
       <>
-        <div className="text-center mb-4">
-          <div className="avatar-lg bg-primary-subtle text-primary rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style={{ width: 56, height: 56 }}>
-            <i className="ti ti-mail-check fs-24" />
-          </div>
-          <h4 className="fw-bold text-dark">Verify your contact</h4>
+        <div className="mb-4">
+          <h1>Verify your contact</h1>
           <p className="text-muted fs-14 mb-0">{hint}</p>
         </div>
 
@@ -94,7 +91,7 @@ export default function SignupPage() {
           ) : null}
           <div className="d-grid mt-3">
             <button type="submit" className="btn btn-primary fw-semibold py-2" disabled={pending || code.length < 6}>
-              <i className="ti ti-shield-check me-1" /> Verify &amp; Continue
+              Verify and continue
             </button>
           </div>
         </form>
@@ -114,8 +111,8 @@ export default function SignupPage() {
 
   return (
     <>
-      <div className="text-center mb-4">
-        <h4 className="fw-bold text-dark">Create your account 🚀</h4>
+      <div className="mb-4">
+        <h1>Create your account</h1>
         <p className="text-muted fs-14">Exchange across 10+ African currencies in minutes</p>
       </div>
 
@@ -181,7 +178,7 @@ export default function SignupPage() {
               />
               <i className="ti ti-phone app-search-icon text-muted" />
             </div>
-            <div className="form-text fs-12 text-muted">Provide email or phone — we send a one-time verification code.</div>
+            <div className="form-text fs-12 text-muted">Enter an email address or phone number to receive a verification code.</div>
           </div>
 
           <div className="col-12">
@@ -235,7 +232,7 @@ export default function SignupPage() {
             {pending ? (
               <><span className="spinner-border spinner-border-sm me-2" /> Creating account…</>
             ) : (
-              <><i className="ti ti-user-plus me-1" /> Create account</>
+              <>Create account</>
             )}
           </button>
         </div>

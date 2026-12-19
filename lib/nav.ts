@@ -29,7 +29,7 @@ export const ADMIN_NAV: NavSection[] = [
       {
         href: '/admin',
         icon: 'ti-dashboard',
-        label: 'Command Centre',
+        label: 'Command centre',
       },
       {
         href: '/admin/executive',
@@ -39,9 +39,7 @@ export const ADMIN_NAV: NavSection[] = [
       {
         href: '/admin/approvals',
         icon: 'ti-checklist',
-        label: 'Pending Approvals',
-        badge: '3',
-        badgeVariant: 'badge bg-light text-secondary border font-monospace',
+        label: 'Pending approvals',
       },
       {
         href: '/admin/audit-logs',

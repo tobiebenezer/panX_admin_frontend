@@ -26,7 +26,7 @@ interface BannerItem {
 
 const INITIAL_TEMPLATES: TemplateItem[] = [
   { id: 'TMPL-01', channel: 'PUSH', name: 'Stock Order Filled Notification', subject: 'Your {{symbol}} order has executed at {{price}}', lastUpdated: '2 days ago', status: 'PUBLISHED' },
-  { id: 'TMPL-02', channel: 'EMAIL', name: 'Monthly Account & Dividend Statement', subject: 'Apex Finance Statement for {{month}}', lastUpdated: '1 week ago', status: 'PUBLISHED' },
+  { id: 'TMPL-02', channel: 'EMAIL', name: 'Monthly Account & Dividend Statement', subject: 'Kobotap Statement for {{month}}', lastUpdated: '1 week ago', status: 'PUBLISHED' },
   { id: 'TMPL-03', channel: 'IN_APP_BANNER', name: 'Scheduled Maintenance Advisory', subject: 'Planned Flutterwave rail upgrade this Saturday 02:00 - 04:00 UTC', lastUpdated: 'Just now', status: 'DRAFT' },
 ];
 

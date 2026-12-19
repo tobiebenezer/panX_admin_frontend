@@ -16,8 +16,8 @@ interface LoginResponse {
 
 export default function LoginPage() {
   const router = useRouter();
-  const [identifier, setIdentifier] = useState('admin@example.com');
-  const [password, setPassword] = useState('StrongPassword123');
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
   const [showPwd, setShowPwd] = useState(false);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
@@ -65,10 +65,8 @@ export default function LoginPage() {
 
   return (
     <>
-      <div className="text-center mb-4">
-        <h4 className="fw-bold text-dark">Welcome back 👋</h4>
-        <p className="text-muted fs-14">Sign in to your exchange dashboard</p>
-      </div>
+      <h1>Welcome back</h1>
+      <p className="text-muted mb-4">Sign in to your Kobotap account.</p>
 
       {error ? (
         <div className="alert alert-danger d-flex align-items-center mb-3" role="alert">
@@ -77,30 +75,17 @@ export default function LoginPage() {
         </div>
       ) : null}
 
-      {/* Quick Demo Credentials Autofill Banner */}
-      <div className="alert alert-primary d-flex align-items-center justify-content-between mb-3 py-2 px-3 fs-12 border-0 bg-primary-subtle text-primary rounded-3">
-        <div className="d-flex align-items-center gap-2 overflow-hidden">
-          <i className="ti ti-key fs-16 flex-shrink-0" />
-          <div className="text-truncate">
-            <strong>Dev Account:</strong> <code>admin@example.com</code> / <code>StrongPassword123</code>
-          </div>
-        </div>
-        <button
-          type="button"
-          className="btn btn-sm btn-primary py-0 px-2 fs-11 fw-semibold ms-2 flex-shrink-0 rounded-pill shadow-none"
-          onClick={() => {
-            setIdentifier('admin@example.com');
-            setPassword('StrongPassword123');
-          }}
-        >
-          Auto-fill
-        </button>
-      </div>
+      {process.env.NEXT_PUBLIC_API_MOCK === '1' && (
+        <button type="button" className="btn btn-light mb-3" onClick={() => {
+          setIdentifier('admin@example.com');
+          setPassword('StrongPassword123');
+        }}>Fill demo credentials</button>
+      )}
 
       <form method="post" onSubmit={onSubmit}>
         <div className="mb-3">
           <label htmlFor="userIdentifier" className="form-label">
-            Email or phone number <span className="text-danger">*</span>
+            Email or phone number
           </label>
           <div className="app-search">
             <input
@@ -108,21 +93,22 @@ export default function LoginPage() {
               id="userIdentifier"
               className="form-control"
               name="identifier"
-              placeholder="you@example.com or +234..."
+              autoComplete="username"
+              placeholder="you@example.com"
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               required
             />
-            <i className="ti ti-user app-search-icon text-muted" />
+            <i className="ti ti-mail app-search-icon text-muted" />
           </div>
         </div>
 
         <div className="mb-3">
           <div className="d-flex justify-content-between align-items-center mb-1">
             <label htmlFor="userPassword" className="form-label mb-0">
-              Password <span className="text-danger">*</span>
+              Password
             </label>
-            <Link href="/forgot-password" className="text-muted text-decoration-underline link-offset-3 fs-13">
+            <Link href="/forgot-password" className="fw-semibold fs-13">
               Forgot password?
             </Link>
           </div>
@@ -132,7 +118,7 @@ export default function LoginPage() {
               id="userPassword"
               className="form-control"
               name="password"
-              placeholder="••••••••"
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -155,16 +141,16 @@ export default function LoginPage() {
             {pending ? (
               <><span className="spinner-border spinner-border-sm me-2" /> Signing in…</>
             ) : (
-              <><i className="ti ti-login me-1" /> Sign In</>
+              'Sign in'
             )}
           </button>
         </div>
       </form>
 
       <p className="text-muted text-center mt-4 mb-0 fs-14">
-        New to PanaX?{' '}
-        <Link href="/signup" className="text-decoration-underline link-offset-3 fw-semibold text-primary">
-          Create free account
+        New to Kobotap?{' '}
+        <Link href="/signup" className="fw-semibold">
+          Create account
         </Link>
       </p>
     </>

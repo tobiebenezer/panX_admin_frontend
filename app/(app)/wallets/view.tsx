@@ -18,6 +18,7 @@ interface WithdrawState {
 }
 
 export default function WalletsView() {
+  const [hidden, setHidden] = useState(false);
   const toast = useToast();
   const [wallets, setWallets] = useState<Row[] | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -77,8 +78,11 @@ export default function WalletsView() {
         setWithdraw((prev) => (prev ? { ...prev, beneficiaries: listOf<Row>(data, 'beneficiaries', 'items') } : prev))
       )
       .catch(() => {});
-    document.getElementById('withdrawSection')?.scrollIntoView({ behavior: 'smooth' });
   }
+
+  useEffect(() => {
+    if (withdraw?.walletId) document.getElementById('withdrawSection')?.scrollIntoView();
+  }, [withdraw?.walletId]);
 
   async function submitWithdraw(e: React.FormEvent) {
     e.preventDefault();
@@ -135,7 +139,7 @@ export default function WalletsView() {
   return (
     <div>
       <PageHeader
-        title="Wallets & Accounts"
+        title="Wallets"
         breadcrumb="Wallets"
         actions={
           <button
@@ -146,7 +150,7 @@ export default function WalletsView() {
               setOptInOpen(true);
             }}
           >
-            <i className="ti ti-plus fs-16" /> Open Wallet (SMS)
+            Open wallet via SMS
           </button>
         }
       />
@@ -154,18 +158,17 @@ export default function WalletsView() {
       {/* Wallets Grid Section */}
       <div className="mb-4">
         <div className="d-flex justify-content-between align-items-center mb-3">
-          <h5 className="fw-semibold fs-13 text-muted text-uppercase mb-0">
-            Active Currency Accounts
-          </h5>
-          <span className="text-muted fs-12">
-            {wallets ? `${wallets.length} account${wallets.length === 1 ? '' : 's'}` : ''}
-          </span>
+          <h2 className="fs-16 fw-semibold mb-0">Currency accounts</h2>
+          {!!wallets?.length && <button className="btn btn-sm btn-light" onClick={() => setHidden(!hidden)}>
+            {hidden ? 'Show balances' : 'Hide balances'}
+          </button>}
         </div>
 
         <div className="row g-3">
           {error ? (
             <div className="col-12">
               <ErrorState error={error} />
+              <button className="btn btn-outline-secondary d-block mx-auto" onClick={load}>Retry</button>
             </div>
           ) : wallets === null ? (
             <div className="col-12">
@@ -181,7 +184,7 @@ export default function WalletsView() {
                 <EmptyState
                   icon="wallet"
                   title="No wallets yet"
-                  hint="Activate your first fiat wallet with verified phone credentials."
+                  hint="Verify your phone number to open a wallet."
                 />
               </div>
             </div>
@@ -214,11 +217,11 @@ export default function WalletsView() {
                       </div>
 
                       <div className="my-3 py-1">
-                        <span className="text-muted fs-11 text-uppercase fw-semibold d-block mb-1">
-                          Available Balance
+                        <span className="text-muted fs-13 fw-medium d-block mb-1">
+                          Available balance
                         </span>
                         <div className="fs-24 fw-bold font-monospace text-dark">
-                          {fmtMoney(bal, w.currency)}
+                          {hidden ? '••••••' : fmtMoney(bal, w.currency)}
                         </div>
                       </div>
 
@@ -232,7 +235,7 @@ export default function WalletsView() {
                         </button>
                         <button
                           type="button"
-                          className="btn btn-sm btn-primary bg-gradient flex-grow-1 d-flex align-items-center justify-content-center gap-1"
+                          className="btn btn-sm btn-primary flex-grow-1 d-flex align-items-center justify-content-center gap-1"
                           onClick={() => openWithdraw(w)}
                         >
                           <i className="ti ti-send fs-14" /> Withdraw
@@ -340,7 +343,7 @@ export default function WalletsView() {
                 </div>
               </div>
               <div className="d-flex gap-2 mt-4">
-                <button type="submit" disabled={withdraw.busy} className="btn btn-primary bg-gradient px-4">
+                <button type="submit" disabled={withdraw.busy} className="btn btn-primary px-4">
                   {withdraw.busy ? 'Submitting…' : 'Confirm Withdrawal'}
                 </button>
                 <button
@@ -360,11 +363,10 @@ export default function WalletsView() {
       <div className="card shadow-sm border-0 mb-4">
         <div className="card-header border-0 justify-content-between d-flex align-items-center pb-2">
           <div>
-            <h4 className="card-title fs-15 fw-semibold mb-0">Bill Payments</h4>
-            <p className="text-muted fs-12 mb-0">Utility and service bill settlements from wallet ledger</p>
+            <h4 className="card-title fs-15 fw-semibold mb-0">Bill payments</h4>
           </div>
           <Link href="/bills" className="btn btn-sm btn-link text-primary text-decoration-none fw-semibold p-0">
-            Pay a bill <i className="ti ti-arrow-right ms-1" />
+            Pay a bill
           </Link>
         </div>
         <div className="card-body p-0">
@@ -408,7 +410,7 @@ export default function WalletsView() {
         {optInStep === 1 ? (
           <div className="d-grid">
             <button
-              className="btn btn-primary bg-gradient fw-semibold py-2"
+              className="btn btn-primary fw-semibold py-2"
               disabled={optInBusy}
               onClick={startOptIn}
             >
@@ -420,7 +422,7 @@ export default function WalletsView() {
             <OtpInput length={6} value={otp} onChange={setOtp} />
             <div className="d-grid mt-3">
               <button
-                className="btn btn-primary bg-gradient fw-semibold py-2"
+                className="btn btn-primary fw-semibold py-2"
                 disabled={optInBusy || otp.length < 6}
                 onClick={verifyOptIn}
               >

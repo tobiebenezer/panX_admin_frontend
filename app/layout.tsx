@@ -3,9 +3,15 @@ import { ReactNode } from 'react';
 import { ToastProvider } from '@/components/Toast';
 
 export const metadata: Metadata = {
-  title: { default: 'PanaX Control Room · Apex Finance', template: '%s · PanaX Control Room' },
-  description: 'Institutional Back Office & Multi-Currency Control Room — Apex Finance',
-  icons: { icon: '/paces/images/favicon.ico' },
+  title: { default: 'Kobotap Control Room', template: '%s · Kobotap Control Room' },
+  description: 'Kobotap Back Office & Multi-Currency Control Room',
+  icons: {
+    icon: [
+      { url: '/favicon.ico' },
+      { url: '/favicon.svg', type: 'image/svg+xml' },
+    ],
+    apple: '/apple-touch-icon.png',
+  },
 };
 
 /* Applied before first paint: restores Paces theme and layout attributes with clean light sidebar */
@@ -20,11 +26,12 @@ document.documentElement.setAttribute('data-topbar-color','light');
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" data-bs-theme="light" data-menu-color="light" data-topbar-color="light" data-sidenav-size="default">
+    <html suppressHydrationWarning lang="en" data-bs-theme="light" data-menu-color="light" data-topbar-color="light" data-sidenav-size="default">
       <head>
         <link rel="stylesheet" href="/paces/css/vendors.min.css" />
         <link rel="stylesheet" href="/paces/css/app.min.css" />
         <link rel="stylesheet" href="/paces/css/exchange.css" />
+        <link rel="stylesheet" href="/paces/css/workspace.css" />
       </head>
       <body>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT }} />

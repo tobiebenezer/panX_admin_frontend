@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">Kobotap symbol</title>
+  <path fill="#12161C" fill-rule="evenodd" d="
+    M 88 94
+    C 118 94 128 112 146 112
+    C 158 112 164 102 164 74
+    A 16 16 0 0 1 196 74
+    L 196 166
+    C 196 178 202 182 214 182
+    A 15 15 0 0 1 214 212
+    C 178 212 164 194 164 164
+    L 164 152
+    C 164 140 156 138 148 146
+    C 134 160 122 212 88 212
+    A 59 59 0 1 1 88 94 Z
+    M 88 124 A 29 29 0 1 0 88.1 124 Z
+  "/>
+  <circle cx="138" cy="64" r="20" fill="#16B364"/>
+</svg>

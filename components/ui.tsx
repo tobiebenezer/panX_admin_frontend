@@ -91,7 +91,7 @@ export function PageHeader({
     <div className="page-title-head d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
       <div className="flex-grow-1">
         <div className="d-flex align-items-center gap-2">
-          <h4 className="page-main-title m-0 fs-20 fw-bold text-dark">{title}</h4>
+          <h1 className="page-main-title m-0 fw-bold text-dark">{title}</h1>
           {badge}
         </div>
         {subtitle && <p className="text-muted fs-12 mb-0 mt-1">{subtitle}</p>}

@@ -29,8 +29,8 @@ export default function ForgotPasswordPage() {
 
   return (
     <>
-      <div className="text-center mb-4">
-        <h4 className="fw-bold text-dark">Forgot your password? 🔑</h4>
+      <div className="mb-4">
+        <h1>Forgot your password?</h1>
         <p className="text-muted fs-14">We'll send a reset code to your verified contact</p>
       </div>
 
@@ -66,7 +66,7 @@ export default function ForgotPasswordPage() {
             {pending ? (
               <><span className="spinner-border spinner-border-sm me-2" /> Sending…</>
             ) : (
-              <><i className="ti ti-send me-1" /> Send reset code</>
+              <>Send reset code</>
             )}
           </button>
         </div>
@@ -74,7 +74,7 @@ export default function ForgotPasswordPage() {
 
       <div className="text-center mt-4">
         <Link href="/login" className="text-decoration-underline link-offset-3 text-muted fs-14">
-          <i className="ti ti-arrow-left me-1" /> Back to sign in
+          Back to sign in
         </Link>
       </div>
     </>

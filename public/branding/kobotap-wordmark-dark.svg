@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 256" width="960" height="256" role="img" aria-labelledby="title">
+  <title id="title">Kobotap wordmark (dark mode)</title>
+  <g id="wordmark" fill="#FFFFFF">
+    <rect x="44" y="52" width="24" height="138" rx="12"/>
+    <path d="M 118 98 A 11 11 0 0 1 134 114 L 101 144 L 134 174 A 11 11 0 0 1 118 190 L 76 152 A 11 11 0 0 1 76 136 Z"/>
+    <path fill-rule="evenodd" d="M 196 94 A 48 48 0 1 1 195.9 94 Z M 196 118 A 24 24 0 1 0 196.1 118 Z"/>
+    <path fill-rule="evenodd" d="
+      M 272 52 A 12 12 0 0 1 284 64 L 284 102
+      A 48 48 0 1 1 260 142
+      L 260 64 A 12 12 0 0 1 272 52 Z
+      M 308 118 A 24 24 0 1 0 308.1 118 Z
+    "/>
+    <path fill-rule="evenodd" d="
+      M 424 94
+      C 450 94 460 108 476 108
+      C 486 108 492 100 492 78
+      A 12 12 0 0 1 516 78
+      L 516 96
+      L 530 96
+      A 11 11 0 0 1 530 118
+      L 516 118
+      L 516 158
+      C 516 168 522 170 532 170
+      A 10 10 0 0 1 532 190
+      C 502 190 492 176 492 156
+      L 492 142
+      C 492 132 484 130 476 138
+      C 464 150 454 190 424 190
+      A 48 48 0 1 1 424 94 Z
+      M 424 118 A 24 24 0 1 0 424.1 118 Z
+    "/>
+    <path fill-rule="evenodd" d="M 604 94 A 48 48 0 1 1 603.9 94 Z M 604 118 A 24 24 0 1 0 604.1 118 Z"/>
+    <rect x="628" y="94" width="24" height="96" rx="12"/>
+    <path fill-rule="evenodd" d="M 720 94 A 48 48 0 1 1 719.9 94 Z M 720 118 A 24 24 0 1 0 720.1 118 Z"/>
+    <rect x="672" y="94" width="24" height="134" rx="12"/>
+  </g>
+  <circle cx="468" cy="68" r="15" fill="#2BD07E"/>
+</svg>

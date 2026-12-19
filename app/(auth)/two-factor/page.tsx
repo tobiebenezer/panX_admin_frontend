@@ -54,11 +54,8 @@ export default function TwoFactorPage() {
 
   return (
     <>
-      <div className="text-center mb-4">
-        <div className="avatar-lg bg-primary-subtle text-primary rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style={{ width: 56, height: 56 }}>
-          <i className="ti ti-shield-lock fs-24" />
-        </div>
-        <h4 className="fw-bold text-dark">Two-factor authentication 🛡️</h4>
+      <div className="mb-4">
+        <h1>Two-factor authentication</h1>
         <p className="text-muted fs-14 mb-0">
           {method === 'sms' && destination ? `Enter the code sent to ${destination}` : 'Enter the 6-digit code from your authenticator app'}
         </p>
@@ -79,7 +76,7 @@ export default function TwoFactorPage() {
             {pending ? (
               <><span className="spinner-border spinner-border-sm me-2" /> Verifying…</>
             ) : (
-              <><i className="ti ti-shield-check me-1" /> Verify &amp; Sign In</>
+              <>Verify and sign in</>
             )}
           </button>
         </div>
