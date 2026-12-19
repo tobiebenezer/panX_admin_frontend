@@ -39,11 +39,11 @@ interface Notif {
   created_at?: string;
 }
 
-function Brand({ home }: { home: string }) {
+function Brand({ home, compact }: { home: string; compact: boolean }) {
   return (
     <Link href={home} className="logo d-flex align-items-center gap-2 text-decoration-none py-1">
       <img
-        src="/branding/kobotap-wordmark-color.svg"
+        src={compact ? '/branding/kobotap-symbol-color.svg' : '/branding/kobotap-wordmark-color.svg'}
         alt="Kobotap"
         style={{ height: 38, width: 'auto' }}
       />
@@ -55,10 +55,14 @@ function Sidebar({
   sections,
   pathname,
   onCloseMobile,
+  compact,
+  onExpand,
 }: {
   sections: NavSection[];
   pathname: string;
   onCloseMobile: () => void;
+  compact: boolean;
+  onExpand: () => void;
 }) {
   const current = pathname.length > 1 ? pathname.replace(/\/+$/, '') : '/';
 
@@ -84,16 +88,20 @@ function Sidebar({
   };
 
   return (
-    <aside className="sidenav-menu">
+    <aside className="sidenav-menu" id="workspace-sidebar">
       <div className="logo-box">
-        <Brand home={sections === ADMIN_NAV ? '/admin' : '/'} />
+        <Brand home={sections === ADMIN_NAV ? '/admin' : '/'} compact={compact} />
+        <button type="button" className="btn btn-icon btn-light d-lg-none ms-auto"
+          aria-label="Close sidebar" onClick={onCloseMobile}>
+          <i className="ti ti-x fs-20" aria-hidden="true" />
+        </button>
       </div>
 
       <div className="scrollbar" data-simplebar>
         <ul className="side-nav">
           {sections.map((sec, secIdx) => (
             <Fragment key={sec.label || secIdx}>
-              {sec.label && <li className="side-nav-title">{sec.label}</li>}
+              {!compact && sec.label && <li className="side-nav-title">{sec.label}</li>}
               {sec.items.map((it, itIdx) => {
                 if (it.children && it.children.length > 0) {
                   const itemId = it.id || `menu-${secIdx}-${itIdx}`;
@@ -101,7 +109,7 @@ function Sidebar({
                     const cHref = c.href.length > 1 ? c.href.replace(/\/+$/, '') : c.href;
                     return current === cHref || current.startsWith(cHref + '/');
                   });
-                  const isOpen = expanded[itemId] ?? isAnyChildActive;
+                  const isOpen = !compact && (expanded[itemId] ?? isAnyChildActive);
 
                   return (
                     <li key={itemId} className={`side-nav-item ${isOpen ? 'menuopen' : ''}`}>
@@ -110,7 +118,13 @@ function Sidebar({
                         className={`side-nav-link w-100 text-start border-0 bg-transparent ${
                           isAnyChildActive ? 'active' : ''
                         }`}
-                        onClick={() => toggleSubmenu(itemId)}
+                        title={compact ? it.label : undefined}
+                        aria-label={it.label}
+                        onClick={() => {
+                          if (!compact) return toggleSubmenu(itemId);
+                          onExpand();
+                          setExpanded(prev => ({ ...prev, [itemId]: true }));
+                        }}
                         aria-expanded={isOpen}
                       >
                         <span className="menu-icon">
@@ -160,6 +174,8 @@ function Sidebar({
                   <li key={it.href || it.label} className="side-nav-item">
                     <Link
                       href={href}
+                      title={compact ? it.label : undefined}
+                      aria-label={it.label}
                       className={`side-nav-link ${active ? 'active' : ''}`}
                       onClick={onCloseMobile}
                     >
@@ -375,6 +391,8 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
   const { user, ready, activeRole, setActiveRole, impersonatingUser, setImpersonatingUser } = useUser();
 
   const [collapsed, setCollapsed] = useState(false);
+  const [mobile, setMobile] = useState(false);
+  const compact = collapsed && !mobile;
   const [mobileOpen, setMobileOpen] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [notifOpen, setNotifOpen] = useState(false);
@@ -392,7 +410,6 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
     const savedSize = localStorage.getItem('pacesSidenavSize');
     const isCondensed = savedSize === 'condensed';
     setCollapsed(isCondensed);
-    document.documentElement.setAttribute('data-sidenav-size', isCondensed ? 'condensed' : 'default');
   }, []);
 
   /* Listen to clicks outside user dropdown */
@@ -427,15 +444,21 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
   /* Handle window resize for mobile offcanvas */
   useEffect(() => {
     const onResize = () => {
+      setMobile(window.innerWidth < 992);
       if (window.innerWidth >= 992 && mobileOpen) {
         setMobileOpen(false);
         document.documentElement.classList.remove('sidebar-enable');
         document.body.style.overflow = '';
       }
     };
+    onResize();
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, [mobileOpen]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-sidenav-size', compact ? 'condensed' : 'default');
+  }, [compact]);
 
   function toggleSidebar() {
     if (window.innerWidth < 992) {
@@ -452,7 +475,6 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
       const nextCollapsed = !collapsed;
       setCollapsed(nextCollapsed);
       const size = nextCollapsed ? 'condensed' : 'default';
-      document.documentElement.setAttribute('data-sidenav-size', size);
       localStorage.setItem('pacesSidenavSize', size);
     }
   }
@@ -496,6 +518,8 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
         sections={sections}
         pathname={pathname || '/'}
         onCloseMobile={closeMobile}
+        compact={compact}
+        onExpand={toggleSidebar}
       />
 
       {/* Page Container wrapping topbar and content-page */}
@@ -539,9 +563,11 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
                 type="button"
                 className="sidenav-toggle-button btn btn-light btn-icon"
                 onClick={toggleSidebar}
-                aria-label="Toggle Navigation"
+                aria-controls="workspace-sidebar"
+                aria-expanded={mobile ? mobileOpen : !compact}
+                aria-label={mobile ? 'Open sidebar' : compact ? 'Expand sidebar' : 'Collapse sidebar'}
               >
-                <i className="ti ti-menu-4 fs-18"></i>
+                <i aria-hidden="true" className={`ti fs-20 ${mobile ? 'ti-menu-2' : compact ? 'ti-layout-sidebar-left-expand' : 'ti-layout-sidebar-left-collapse'}`} />
               </button>
 
               <button type="button" className="workspace-search" aria-label="Search" onClick={() => setCommandBarOpen(true)}>

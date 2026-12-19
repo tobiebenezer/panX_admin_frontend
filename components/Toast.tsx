@@ -25,10 +25,10 @@ export function useToast(): ToastCtx {
 }
 
 const COLORS: Record<ToastType, string> = {
-  success: 'var(--zc-success)',
-  error: 'var(--zc-danger)',
-  warning: 'var(--zc-warning)',
-  info: 'var(--zc-info)',
+  success: 'var(--accent)',
+  error: '#d23f58',
+  warning: '#b57614',
+  info: 'var(--accent)',
 };
 
 const DEFAULT_ICONS: Record<ToastType, string> = {
@@ -55,7 +55,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={{ toast }}>
       {children}
-      <div id="toastContainer" className="toast-container">
+      <div id="toastContainer" className="toast-container" aria-live="polite">
         {items.map((t) => (
           <div key={t.id} className={`toast-item${t.removing ? ' removing' : ''}`}>
             <i className={`toast-icon ti ti-${t.icon.replace(/^(ti-|icon-)/, '')}`} style={{ color: COLORS[t.type] }} />

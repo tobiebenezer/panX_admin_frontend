@@ -104,11 +104,11 @@ export default function FinanceTreasuryPage() {
   };
 
   return (
-    <div className="container-fluid pb-5">
+    <div className="desk">
       {/* Title */}
       <div className="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
         <div>
-          <h4 className="fw-bold fs-20 text-dark m-0">Treasury & Finance</h4>
+          <h1 className="page-main-title">Treasury and finance</h1>
         </div>
 
         <div className="d-flex align-items-center gap-2">
@@ -121,45 +121,12 @@ export default function FinanceTreasuryPage() {
         </div>
       </div>
 
-      {/* Overview Cards */}
-      <div className="row g-3 mb-4">
-        <div className="col-md-3 col-6">
-          <div className="card border shadow-none rounded-3 p-3 bg-white h-100">
-            <span className="text-secondary fs-12 d-block">Segregated Float (Owed)</span>
-            <div className="d-flex align-items-baseline gap-2 mt-1">
-              <span className="fs-22 fw-bold text-dark">₦4.21B</span>
-              <span className="fs-12 text-muted">/ $5.41M</span>
-            </div>
-          </div>
-        </div>
-        <div className="col-md-3 col-6">
-          <div className="card border shadow-none rounded-3 p-3 bg-white h-100">
-            <span className="text-secondary fs-12 d-block">Working Capital</span>
-            <div className="d-flex align-items-baseline gap-2 mt-1">
-              <span className="fs-22 fw-bold text-success">₦840M</span>
-              <span className="fs-12 text-muted">liquid</span>
-            </div>
-          </div>
-        </div>
-        <div className="col-md-3 col-6">
-          <div className="card border shadow-none rounded-3 p-3 bg-white h-100">
-            <span className="text-secondary fs-12 d-block">Buffer Runway Alert</span>
-            <div className="d-flex align-items-baseline gap-2 mt-1">
-              <span className="fs-22 fw-bold text-danger">6.8 days</span>
-              <span className="fs-12 text-muted">Flutterwave</span>
-            </div>
-          </div>
-        </div>
-        <div className="col-md-3 col-6">
-          <div className="card border shadow-none rounded-3 p-3 bg-white h-100">
-            <span className="text-secondary fs-12 d-block">Month-End Close</span>
-            <div className="d-flex align-items-baseline gap-2 mt-1">
-              <span className="fs-22 fw-bold text-dark">{checklist.filter((c) => c.done).length} / {checklist.length}</span>
-              <span className="fs-12 text-muted">signed off</span>
-            </div>
-          </div>
-        </div>
-      </div>
+      <dl className="desk-summary">
+        <div><dt>Customer funds</dt><dd>₦4.21B <small>/ $5.41M</small></dd></div>
+        <div><dt>Working capital</dt><dd>₦840M</dd></div>
+        <div><dt>Flutterwave runway</dt><dd>6.8 days</dd></div>
+        <div><dt>Month-end signoffs</dt><dd>{checklist.filter(c => c.done).length} / {checklist.length}</dd></div>
+      </dl>
 
       {/* Tabs */}
       <div className="card border-0 shadow-sm rounded-3 mb-4">
@@ -170,7 +137,7 @@ export default function FinanceTreasuryPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'balances' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setActiveTab('balances')}
               >
-                <i className="ti ti-building-bank me-1" /> Treasury Accounts & Liquidity ({accounts.length})
+                Accounts
               </button>
             </li>
             <li className="nav-item">
@@ -178,7 +145,7 @@ export default function FinanceTreasuryPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'profit_analytics' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setActiveTab('profit_analytics')}
               >
-                <i className="ti ti-chart-arrows-vertical me-1" /> Profit & Margin Intelligence
+                Margins
               </button>
             </li>
             <li className="nav-item">
@@ -186,7 +153,7 @@ export default function FinanceTreasuryPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'close_checklist' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setActiveTab('close_checklist')}
               >
-                <i className="ti ti-list-check me-1" /> Month-End Close Checklist
+                Month-end close
               </button>
             </li>
           </ul>
@@ -195,62 +162,52 @@ export default function FinanceTreasuryPage() {
         <div className="card-body p-4">
           {activeTab === 'balances' && (
             <div className="table-responsive">
-              <table className="table table-hover align-middle mb-0 fs-13">
+              <table className="table stack-table table-hover align-middle mb-0 fs-13">
                 <thead className="table-light fs-12 text-muted">
                   <tr>
-                    <th>Banking Institution & Account</th>
-                    <th>Classification</th>
+                    <th>Account</th>
+                    <th>Type</th>
                     <th>Currency</th>
-                    <th>Live Balance</th>
-                    <th>Liquidity Runway</th>
-                    <th className="text-end">Treasury Operations</th>
+                    <th>Balance</th>
+                    <th>Runway</th>
+                    <th className="text-end">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {accounts.map((acc) => (
                     <tr key={acc.id}>
-                      <td>
+                      <td data-label="Account">
                         <div className="fw-bold text-dark">{acc.institution}</div>
                         <small className="text-muted font-monospace">{acc.accountNumber}</small>
                       </td>
 
-                      <td>
-                        <span
-                          className={`badge fs-11 ${
-                            acc.type === 'SEGREGATED_CUSTOMER_FLOAT'
-                              ? 'bg-info-subtle text-info'
-                              : acc.type === 'PREFUNDED_PROVIDER_BUFFER'
-                              ? 'bg-warning-subtle text-warning'
-                              : 'bg-success-subtle text-success'
-                          }`}
-                        >
-                          {acc.type.replace(/_/g, ' ')}
-                        </span>
+                      <td data-label="Type">
+                        <span>{acc.type.toLowerCase().replaceAll('_', ' ')}</span>
                       </td>
 
-                      <td>
+                      <td data-label="Currency">
                         <span className="badge bg-light text-dark border font-monospace">{acc.currency}</span>
                       </td>
 
-                      <td className="fw-bold font-monospace">
+                      <td data-label="Balance" className="fw-bold font-monospace">
                         {fmtMoney(acc.balance, acc.currency)}
                       </td>
 
-                      <td>
+                      <td data-label="Runway">
                         {acc.runwayDays != null ? (
                           <span
                             className={`badge font-monospace fs-11 ${
                               acc.runwayDays < 7 ? 'bg-danger text-white' : 'bg-success-subtle text-success'
                             }`}
                           >
-                            {acc.runwayDays} Days Runway
+                            {acc.runwayDays} days
                           </span>
                         ) : (
-                          <span className="text-muted fs-11">N/A (Holding Float)</span>
+                          <span className="text-muted fs-11">Not applicable</span>
                         )}
                       </td>
 
-                      <td className="text-end">
+                      <td data-label="Actions" className="text-end">
                         <div className="btn-group btn-group-sm">
                           {acc.type === 'PREFUNDED_PROVIDER_BUFFER' ? (
                             <button

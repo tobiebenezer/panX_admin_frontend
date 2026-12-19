@@ -169,16 +169,13 @@ export default function AdminOpsDashboardPage() {
   const empty = loading ? 'Loading…' : partial ? 'No results in the available data.' : 'No results.';
 
   return (
-    <main className="operations" aria-busy={loading}>
-      <div className="ops-heading">
-        <h1>Command centre</h1>
-        <div className="ops-tools">
-          <button onClick={fetchDashboardData} disabled={loading} className="btn btn-outline-secondary">
-            {loading ? 'Refreshing…' : 'Refresh'}
-          </button>
-          <Link href="/admin/executive" className="btn btn-outline-secondary">Executive scorecard</Link>
-          <Link href="/admin/control-plane" className="btn btn-outline-danger">Emergency controls</Link>
-        </div>
+    <main className="operations" aria-label="Command centre" aria-busy={loading}>
+      <div className="ops-tools justify-content-end mb-3">
+        <button onClick={fetchDashboardData} disabled={loading} className="btn btn-outline-secondary">
+          {loading ? 'Refreshing…' : 'Refresh'}
+        </button>
+        <Link href="/admin/executive" className="btn btn-outline-secondary">Executive scorecard</Link>
+        <Link href="/admin/control-plane" className="btn btn-outline-danger">Emergency controls</Link>
       </div>
       {partial && <p role="alert" className="alert alert-warning">Some dashboard data is unavailable. Refresh to try again.</p>}
       <dl className="ops-summary">

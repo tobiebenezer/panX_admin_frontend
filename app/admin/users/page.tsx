@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, FormEvent } from 'react';
+import { useCallback, useEffect, useState, useRef, FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, listOf } from '@/lib/api';
@@ -85,7 +85,7 @@ export default function AdminUsersPage() {
   const { setImpersonatingUser } = useUser();
 
   const [tab, setTab] = useState<TabName>('directory');
-  const [users, setUsers] = useState<any[]>(MOCK_SAMPLE_USERS);
+  const [users, setUsers] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [tierFilter, setTierFilter] = useState('');
@@ -177,7 +177,11 @@ export default function AdminUsersPage() {
   // Maker-Checker Modal
   const [makerCheckerAction, setMakerCheckerAction] = useState<MakerCheckerAction | null>(null);
 
+  const request = useRef(0);
+  const [loadingUsers, setLoadingUsers] = useState(true);
   const loadUsers = useCallback(() => {
+    const current = ++request.current;
+    setLoadingUsers(true);
     const params = new URLSearchParams();
     if (searchQuery.trim()) params.set('q', searchQuery.trim());
     if (statusFilter) params.set('status', statusFilter);
@@ -186,6 +190,7 @@ export default function AdminUsersPage() {
     api
       .get(`/admin/users?${params.toString()}`)
       .then((res: any) => {
+        if (current !== request.current) return;
         const items = (res.items || []).map((u: any) => ({
           ...u,
           display_name: u.display_name || u.full_name || u.email || 'User',
@@ -200,6 +205,7 @@ export default function AdminUsersPage() {
         }
       })
       .catch((err: any) => {
+        if (current !== request.current) return;
         const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
         if (allowMock) {
           setUsers(MOCK_SAMPLE_USERS);
@@ -207,12 +213,13 @@ export default function AdminUsersPage() {
           setUsers([]);
           toast('error', err?.payload?.error || err?.message || 'Could not load users directory');
         }
-      });
+      }).finally(() => { if (current === request.current) setLoadingUsers(false); });
   }, [searchQuery, statusFilter, tierFilter, toast]);
 
   useEffect(() => {
-    loadUsers();
-  }, [loadUsers]);
+    const timer = window.setTimeout(loadUsers, searchQuery ? 250 : 0);
+    return () => { clearTimeout(timer); request.current++; };
+  }, [loadUsers, searchQuery]);
 
   // Load available roles and permissions catalogue
   useEffect(() => {
@@ -443,11 +450,14 @@ export default function AdminUsersPage() {
   const filteredUsers = users.filter((u) => {
     if (tab === 'kyb_business' && !u.is_business) return false;
     if (tab === 'restricted' && u.status !== 'suspended' && u.status !== 'frozen') return false;
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
+    if (statusFilter && u.status !== statusFilter) return false;
+    if (tierFilter && u.account_tier !== tierFilter) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
       return (
         u.display_name?.toLowerCase().includes(q) ||
         u.email?.toLowerCase().includes(q) ||
+        u.phone_number?.replaceAll(' ', '').includes(q.replaceAll(' ', '')) ||
         u.id?.toLowerCase().includes(q)
       );
     }
@@ -455,11 +465,11 @@ export default function AdminUsersPage() {
   });
 
   return (
-    <div className="container-fluid pb-5">
+    <div className="desk">
       {/* Title */}
       <div className="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
         <div>
-          <h4 className="fw-bold fs-20 text-dark m-0">Customer 360</h4>
+          <h1 className="page-main-title">Customer 360</h1>
         </div>
 
         <div className="d-flex align-items-center gap-2">
@@ -481,7 +491,7 @@ export default function AdminUsersPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${tab === 'directory' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setTab('directory')}
               >
-                <i className="ti ti-users me-1" /> All Customers ({users.length})
+                Customers
               </button>
             </li>
             <li className="nav-item">
@@ -489,7 +499,7 @@ export default function AdminUsersPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${tab === 'kyb_business' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setTab('kyb_business')}
               >
-                <i className="ti ti-building me-1" /> Business Accounts & KYB
+                Business
               </button>
             </li>
             <li className="nav-item">
@@ -497,7 +507,7 @@ export default function AdminUsersPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${tab === 'restricted' ? 'active text-danger' : 'text-muted'}`}
                 onClick={() => setTab('restricted')}
               >
-                <i className="ti ti-ban me-1" /> Restricted / Frozen Accounts
+                Restricted
               </button>
             </li>
             <li className="nav-item">
@@ -505,7 +515,7 @@ export default function AdminUsersPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${tab === 'analytics' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setTab('analytics')}
               >
-                <i className="ti ti-chart-pie me-1" /> Customer & KYC Intelligence
+                Analytics
               </button>
             </li>
           </ul>
@@ -526,7 +536,7 @@ export default function AdminUsersPage() {
                 <input
                   type="text"
                   className="form-control bg-light border-0"
-                  placeholder="Search by customer name, email, phone, or UUID..."
+                  aria-label="Search customers" placeholder="Name, email, phone or ID"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
@@ -535,10 +545,10 @@ export default function AdminUsersPage() {
             <div className="col-md-3">
               <select
                 className="form-select form-select-sm"
-                value={tierFilter}
+                aria-label="Verification tier" value={tierFilter}
                 onChange={(e) => setTierFilter(e.target.value)}
               >
-                <option value="">All Verification Tiers</option>
+                <option value="">All tiers</option>
                 <option value="tier_1">Tier 1 (Phone & Email)</option>
                 <option value="tier_2">Tier 2 (BVN / NIN Verified)</option>
                 <option value="tier_3">Tier 3 (Proof of Address & KYB)</option>
@@ -547,40 +557,43 @@ export default function AdminUsersPage() {
             <div className="col-md-2">
               <select
                 className="form-select form-select-sm"
-                value={statusFilter}
+                aria-label="Account status" value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
               >
-                <option value="">All Statuses</option>
+                <option value="">All statuses</option>
                 <option value="active">Active</option>
                 <option value="suspended">Suspended</option>
               </select>
             </div>
             <div className="col-md-2 text-end">
-              <button type="button" className="btn btn-sm btn-outline-secondary w-100" onClick={loadUsers}>
-                Filter
+              <button type="button" className="btn btn-sm btn-outline-secondary w-100" disabled={!searchQuery && !tierFilter && !statusFilter} onClick={() => { setSearchQuery(''); setTierFilter(''); setStatusFilter(''); }}>
+                Reset
               </button>
             </div>
           </div>
 
           {/* Table */}
           <div className="table-responsive">
-            <table className="table table-hover align-middle mb-0 fs-13">
+            <table className="table stack-table table-hover align-middle mb-0 fs-13">
               <thead className="table-light fs-12 text-muted">
                 <tr>
-                  <th>Customer / Entity</th>
-                  <th>Contact & PII (Protected)</th>
-                  <th>Verification Tier</th>
-                  <th>Investments Eligibility</th>
-                  <th>Account Status</th>
-                  <th className="text-end">360 Actions</th>
+                  <th>Customer</th>
+                  <th>Contact</th>
+                  <th>Tier</th>
+                  <th>Investments</th>
+                  <th>Status</th>
+                  <th className="text-end">Actions</th>
                 </tr>
               </thead>
               <tbody>
+                {!filteredUsers.length && <tr><td colSpan={6} className="text-center py-4" role="status">
+                  {loadingUsers ? 'Loading customers…' : 'No matching customers.'}
+                </td></tr>}
                 {filteredUsers.map((u) => {
                   const uname = u.display_name || u.full_name || u.email || 'User';
                   return (
                   <tr key={u.id}>
-                    <td>
+                    <td data-label="Customer">
                       <div className="d-flex align-items-center gap-2">
                         <div
                           className="rounded-circle d-flex align-items-center justify-content-center fw-bold fs-12 text-white"
@@ -604,7 +617,7 @@ export default function AdminUsersPage() {
                       </div>
                     </td>
 
-                    <td>
+                    <td data-label="Contact">
                       <div className="d-flex flex-column gap-1">
                         <MaskedField
                           label="Email"
@@ -621,13 +634,13 @@ export default function AdminUsersPage() {
                       </div>
                     </td>
 
-                    <td>
+                    <td data-label="Tier">
                       <span className="badge bg-light text-secondary border font-monospace fs-11">
                         {(u.account_tier || 'tier_1').toUpperCase().replace('_', ' ')}
                       </span>
                     </td>
 
-                    <td>
+                    <td data-label="Investments">
                       {u.investment_eligible ? (
                         <span className="badge bg-success-subtle text-success fs-11">
                           <i className="ti ti-check me-1" /> Eligible
@@ -639,7 +652,7 @@ export default function AdminUsersPage() {
                       )}
                     </td>
 
-                    <td>
+                    <td data-label="Status">
                       <span
                         className={`badge fs-11 ${
                           u.status === 'active'
@@ -651,7 +664,7 @@ export default function AdminUsersPage() {
                       </span>
                     </td>
 
-                    <td className="text-end">
+                    <td data-label="Actions" className="text-end">
                       <div className="btn-group btn-group-sm">
                         <button
                           type="button"

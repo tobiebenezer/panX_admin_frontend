@@ -401,9 +401,9 @@ export default function AdminAuditLogsPage() {
   }, [logs]);
 
   return (
-    <div className="container-fluid pb-5">
+    <div className="desk">
       <PageHeader
-        title="Activity & Audit Logs"
+        title="Audit log"
         actions={
           <div className="d-flex align-items-center gap-2">
             <button
@@ -412,107 +412,26 @@ export default function AdminAuditLogsPage() {
               onClick={() => {
                 loadLogs();
                 loadPiiLogs();
-                toast('info', 'Activity audit logs updated');
               }}
             >
-              <i className="ti ti-refresh" /> Refresh
+              Refresh
             </button>
             <Link href="/admin/control-plane" className="btn btn-outline-secondary btn-sm">
-              <i className="ti ti-switch-3 me-1" /> Control Plane
+              Controls
             </Link>
             <Link href="/admin/rbac" className="btn btn-primary btn-sm shadow-sm">
-              <i className="ti ti-shield-lock me-1" /> Roles &amp; Permissions
+              Permissions
             </Link>
           </div>
         }
       />
 
-      {/* KPI Stats */}
-      <div className="row g-3 mb-4">
-        <div className="col-12 col-md-3">
-          <Card>
-            <div className="d-flex align-items-center justify-content-between">
-              <div>
-                <span className="text-muted fs-12 fw-semibold text-uppercase tracking-wider">Total Recorded Events</span>
-                <h3 className="fw-bold fs-22 text-dark m-0 mt-1">{logs.length + piiLogs.length}</h3>
-              </div>
-              <div
-                className="rounded-circle d-flex align-items-center justify-content-center text-white"
-                style={{ width: 40, height: 40, backgroundColor: '#16B364' }}
-              >
-                <i className="ti ti-history fs-20" />
-              </div>
-            </div>
-            <div className="mt-2 fs-11 text-muted">
-              <span>Immutable cryptographic hash integrity</span>
-            </div>
-          </Card>
-        </div>
-
-        <div className="col-12 col-md-3">
-          <Card>
-            <div className="d-flex align-items-center justify-content-between">
-              <div>
-                <span className="text-muted fs-12 fw-semibold text-uppercase tracking-wider">Staff Interventions</span>
-                <h3 className="fw-bold fs-22 text-dark m-0 mt-1">
-                  {logs.filter((l) => l.actor_type === 'staff').length}
-                </h3>
-              </div>
-              <div
-                className="rounded-circle d-flex align-items-center justify-content-center bg-light text-secondary border"
-                style={{ width: 40, height: 40 }}
-              >
-                <i className="ti ti-user-check fs-20" />
-              </div>
-            </div>
-            <div className="mt-2 fs-11 text-muted">
-              <span>Attributed with role and source IP</span>
-            </div>
-          </Card>
-        </div>
-
-        <div className="col-12 col-md-3">
-          <Card>
-            <div className="d-flex align-items-center justify-content-between">
-              <div>
-                <span className="text-muted fs-12 fw-semibold text-uppercase tracking-wider">Critical Failovers &amp; Halts</span>
-                <h3 className="fw-bold fs-22 text-dark m-0 mt-1">
-                  {logs.filter((l) => l.status === 'intervened' || l.action_type.includes('circuit')).length}
-                </h3>
-              </div>
-              <div
-                className="rounded-circle d-flex align-items-center justify-content-center bg-light text-secondary border"
-                style={{ width: 40, height: 40 }}
-              >
-                <i className="ti ti-alert-triangle fs-20" />
-              </div>
-            </div>
-            <div className="mt-2 fs-11 text-muted">
-              <span>Automatic and manual system trips</span>
-            </div>
-          </Card>
-        </div>
-
-        <div className="col-12 col-md-3">
-          <Card>
-            <div className="d-flex align-items-center justify-content-between">
-              <div>
-                <span className="text-muted fs-12 fw-semibold text-uppercase tracking-wider">PII Decryptions</span>
-                <h3 className="fw-bold fs-22 text-dark m-0 mt-1">{piiLogs.length}</h3>
-              </div>
-              <div
-                className="rounded-circle d-flex align-items-center justify-content-center bg-light text-secondary border"
-                style={{ width: 40, height: 40 }}
-              >
-                <i className="ti ti-lock-open fs-20" />
-              </div>
-            </div>
-            <div className="mt-2 fs-11 text-muted">
-              <span>Full compliance justification logged</span>
-            </div>
-          </Card>
-        </div>
-      </div>
+      <dl className="desk-summary">
+        <div><dt>Recorded events</dt><dd>{logs.length + piiLogs.length}</dd></div>
+        <div><dt>Staff actions</dt><dd>{logs.filter(l => l.actor_type === 'staff').length}</dd></div>
+        <div><dt>Failovers and halts</dt><dd>{logs.filter(l => l.status === 'intervened' || l.action_type.includes('circuit')).length}</dd></div>
+        <div><dt>PII decryptions</dt><dd>{piiLogs.length}</dd></div>
+      </dl>
 
       {/* Main Container */}
       <div className="card border-0 shadow-sm rounded-3">
@@ -524,7 +443,7 @@ export default function AdminAuditLogsPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'all' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setActiveTab('all')}
               >
-                <i className="ti ti-list me-1" /> All System Events ({logs.length})
+                Events
               </button>
             </li>
             <li className="nav-item">
@@ -532,7 +451,7 @@ export default function AdminAuditLogsPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'staff' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setActiveTab('staff')}
               >
-                <i className="ti ti-user-check me-1" /> Staff Actions ({logs.filter((l) => l.actor_type === 'staff').length})
+                Staff
               </button>
             </li>
             <li className="nav-item">
@@ -540,7 +459,7 @@ export default function AdminAuditLogsPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'system' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setActiveTab('system')}
               >
-                <i className="ti ti-cpu me-1" /> Infrastructure &amp; Security
+                Infrastructure
               </button>
             </li>
             <li className="nav-item">
@@ -548,7 +467,7 @@ export default function AdminAuditLogsPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'pii' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setActiveTab('pii')}
               >
-                <i className="ti ti-lock-open me-1" /> PII Access Register ({piiLogs.length})
+                PII access
               </button>
             </li>
           </ul>
@@ -660,16 +579,16 @@ export default function AdminAuditLogsPage() {
           {activeTab !== 'pii' ? (
             <div>
               <div className="table-responsive">
-                <table className="table table-hover align-middle mb-0 fs-13">
+                <table className="table stack-table table-hover align-middle mb-0 fs-13">
                   <thead className="table-light fs-12 text-muted border-bottom">
                     <tr>
-                      <th className="ps-4">Event ID</th>
+                      <th className="ps-4">Event</th>
                       <th>Action</th>
-                      <th>Staff Actor</th>
-                      <th>Activity Description</th>
+                      <th>Staff</th>
+                      <th>Description</th>
                       <th>Entity</th>
-                      <th>IP Address</th>
-                      <th>Timestamp</th>
+                      <th>IP address</th>
+                      <th>Time</th>
                       <th className="pe-4 text-end">Details</th>
                     </tr>
                   </thead>
@@ -686,8 +605,8 @@ export default function AdminAuditLogsPage() {
                     ) : (
                       paginatedLogs.map((l) => (
                         <tr key={l.id}>
-                          <td className="ps-4 font-monospace fw-semibold text-dark">{l.id}</td>
-                          <td>
+                          <td data-label="Event" className="ps-4 font-monospace fw-semibold text-dark">{l.id}</td>
+                          <td data-label="Action">
                             <span
                               className="badge rounded-pill font-monospace fs-11"
                               style={{ backgroundColor: '#E2E8F0', color: '#334155' }}
@@ -695,16 +614,16 @@ export default function AdminAuditLogsPage() {
                               {l.action_type}
                             </span>
                           </td>
-                          <td>
+                          <td data-label="Staff">
                             <div className="fw-semibold text-dark">{l.actor_name}</div>
                             {l.actor_role && (
                               <small className="text-muted d-block fs-11">{l.actor_role}</small>
                             )}
                           </td>
-                          <td style={{ maxWidth: 300 }}>
+                          <td data-label="Description" style={{ maxWidth: 300 }}>
                             <span className="text-secondary">{l.description}</span>
                           </td>
-                          <td>
+                          <td data-label="Entity">
                             <span className="badge bg-light text-secondary border font-monospace fs-11">
                               {l.entity_type}
                             </span>
@@ -712,9 +631,9 @@ export default function AdminAuditLogsPage() {
                               <div className="font-monospace text-muted fs-11 mt-0">{l.entity_id}</div>
                             )}
                           </td>
-                          <td className="font-monospace text-muted fs-11">{l.ip_address}</td>
-                          <td className="text-muted fs-11">{fmtDate(l.created_at, true)}</td>
-                          <td className="pe-4 text-end">
+                          <td data-label="IP address" className="font-monospace text-muted fs-11">{l.ip_address}</td>
+                          <td data-label="Time" className="text-muted fs-11">{fmtDate(l.created_at, true)}</td>
+                          <td data-label="Details" className="pe-4 text-end">
                             <button
                               type="button"
                               className="btn btn-sm btn-outline-secondary py-0 px-2 fs-11"

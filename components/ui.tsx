@@ -168,7 +168,7 @@ export function DataTable<T>({
         <thead className="table-light">
           <tr>
             {columns.map((c) => (
-              <th key={c} className="text-uppercase fs-12 fw-semibold text-muted">
+              <th key={c} className="fs-12 fw-semibold text-muted">
                 {c}
               </th>
             ))}
@@ -178,7 +178,7 @@ export function DataTable<T>({
           {rows.map((row, i) => (
             <tr key={i}>
               {render(row).map((cell, j) => (
-                <td key={j}>{cell}</td>
+                <td key={j} data-label={columns[j]}>{cell}</td>
               ))}
             </tr>
           ))}
@@ -217,7 +217,7 @@ export function Modal({
   return (
     <>
       <div className="modal-backdrop fade show" onClick={onClose} style={{ zIndex: 1050 }} />
-      <div className="modal fade show d-block" tabIndex={-1} role="dialog" aria-modal="true" style={{ zIndex: 1055 }}>
+      <div className="modal fade show d-block" tabIndex={-1} role="dialog" aria-label={title} aria-modal="true" onClick={e => { if (e.target === e.currentTarget) onClose(); }} style={{ zIndex: 1055 }}>
         <div className="modal-dialog modal-dialog-centered" style={width ? { maxWidth: width } : undefined}>
           <div className="modal-content shadow-lg border-0">
             <div className="modal-header border-bottom py-3 px-4">

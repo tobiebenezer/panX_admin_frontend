@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState, FormEvent } from 'react';
+import { useCallback, useEffect, useState, useRef, FormEvent } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
-import { fmtDate, fmtMoney } from '@/lib/format';
+import { fmtDate } from '@/lib/format';
 import { Card, DataTable, ErrorState, Modal, PageHeader, StatusPill } from '@/components/ui';
 import { useToast } from '@/components/Toast';
 
@@ -16,6 +16,8 @@ export default function AdminTransactionsPage() {
   const [activeTab, setActiveTab] = useState<'ledger' | 'analytics'>('ledger');
 
   const [transactions, setTransactions] = useState<any[] | null>(null);
+  const request = useRef(0);
+  const [offset, setOffset] = useState(0);
   const [total, setTotal] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [stateFilter, setStateFilter] = useState('');
@@ -33,30 +35,39 @@ export default function AdminTransactionsPage() {
   const [detailTx, setDetailTx] = useState<any | null>(null);
 
   const loadTransactions = useCallback(() => {
+    const current = ++request.current;
     setLoading(true);
     const params = new URLSearchParams();
     if (searchQuery.trim()) params.set('q', searchQuery.trim());
     if (stateFilter) params.set('state', stateFilter);
     params.set('limit', '50');
+    params.set('offset', String(offset));
 
     api
       .get(`/admin/transactions?${params.toString()}`)
       .then((res: any) => {
+        if (current !== request.current) return;
         setTransactions(res.items || []);
         setTotal(res.total || 0);
         setError(null);
       })
       .catch((err) => {
+        if (current !== request.current) return;
         setTransactions([]);
         setError(err);
         toast('error', err.message || 'Could not load transactions ledger');
       })
-      .finally(() => setLoading(false));
-  }, [searchQuery, stateFilter, toast]);
+      .finally(() => { if (current === request.current) setLoading(false); });
+  }, [searchQuery, stateFilter, offset, toast]);
 
   useEffect(() => {
-    loadTransactions();
-  }, [loadTransactions]);
+    const timer = window.setTimeout(loadTransactions, searchQuery ? 250 : 0);
+    return () => { window.clearTimeout(timer); request.current++; };
+  }, [loadTransactions, searchQuery]);
+
+  useEffect(() => {
+    setSearchQuery(new URLSearchParams(location.search).get('q') ?? '');
+  }, []);
 
   function openResolution(tx: any, action: ResolutionAction) {
     setSelectedTx(tx);
@@ -89,6 +100,10 @@ export default function AdminTransactionsPage() {
   }
 
   const displayedTransactions = (transactions || []).filter((tx) => {
+    if (process.env.NEXT_PUBLIC_API_MOCK === '1') {
+      if (stateFilter && tx.current_state !== stateFilter) return false;
+      if (![tx.id, tx.quote_id, tx.user_email, tx.recipient_name].join(' ').toLowerCase().includes(searchQuery.trim().toLowerCase())) return false;
+    }
     if (productFilter === 'all') return true;
     const isCrypto =
       Boolean(tx.source_network) ||
@@ -110,210 +125,81 @@ export default function AdminTransactionsPage() {
   });
 
   return (
-    <div>
+    <div className="desk ledger">
       <PageHeader
         title="Transactions"
         actions={
           <div className="d-flex gap-2">
             <button type="button" className="btn btn-outline-secondary btn-sm" onClick={loadTransactions}>
-              <i className="ti ti-refresh me-1" /> Refresh
+              {loading ? 'Refreshing…' : 'Refresh'}
             </button>
             <Link href="/admin/transactions/stalled" className="btn btn-outline-secondary btn-sm">
-              <i className="ti ti-alert-triangle me-1" /> Stalled Queue
+              Stalled payments
             </Link>
           </div>
         }
       />
 
-      {/* Tabs */}
-      <ul className="nav nav-tabs mb-4 border-bottom">
-        <li className="nav-item">
-          <button
-            type="button"
-            className={`nav-link fw-semibold px-3 py-2 border-0 border-bottom border-2 ${
-              activeTab === 'ledger' ? 'border-primary text-primary' : 'text-muted border-transparent'
-            }`}
-            onClick={() => setActiveTab('ledger')}
-          >
-            <i className="ti ti-list me-2" /> Global Ledger
-          </button>
-        </li>
-        <li className="nav-item">
-          <button
-            type="button"
-            className={`nav-link fw-semibold px-3 py-2 border-0 border-bottom border-2 ${
-              activeTab === 'analytics' ? 'border-primary text-primary' : 'text-muted border-transparent'
-            }`}
-            onClick={() => setActiveTab('analytics')}
-          >
-            <i className="ti ti-chart-dots me-2" /> Volume & Velocity Analytics
-          </button>
-        </li>
-      </ul>
-
-      {activeTab === 'analytics' ? (
-        <TransactionsAnalyticsView />
-      ) : (
-        <Card className="shadow-sm border-0 mb-4">
-          <div className="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
-            <div className="d-flex flex-wrap gap-2 flex-grow-1" style={{ maxWidth: 640 }}>
-              <div className="input-group input-group-sm">
-                <span className="input-group-text bg-light border-0">
-                  <i className="ti ti-search text-muted" />
-                </span>
-                <input
-                  type="search"
-                  className="form-control bg-light border-0"
-                  placeholder="Search by Transaction ID, Quote ID, Sender Email, or Recipient Name…"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && loadTransactions()}
-                />
-                <button type="button" className="btn btn-primary btn-sm" onClick={loadTransactions}>
-                  Search
-                </button>
-              </div>
-            </div>
-
-            <div className="d-flex flex-wrap gap-2 align-items-center">
-              {/* Product Rail Filter */}
-              <div className="btn-group btn-group-sm">
-                <button
-                  type="button"
-                  className={`btn ${productFilter === 'all' ? 'btn-primary' : 'btn-outline-secondary'}`}
-                  onClick={() => setProductFilter('all')}
-                >
-                  All Rails
-                </button>
-                <button
-                  type="button"
-                  className={`btn ${productFilter === 'crypto' ? 'btn-primary' : 'btn-outline-secondary'}`}
-                  onClick={() => setProductFilter('crypto')}
-                  title="Crypto Offramp (Tron, Ethereum, Solana, Bitcoin)"
-                >
-                  <i className="ti ti-coin me-1" /> Crypto
-                </button>
-                <button
-                  type="button"
-                  className={`btn ${productFilter === 'fx' ? 'btn-primary' : 'btn-outline-secondary'}`}
-                  onClick={() => setProductFilter('fx')}
-                  title="FX Cross-Border Corridors"
-                >
-                  <i className="ti ti-arrows-left-right me-1" /> FX
-                </button>
-                <button
-                  type="button"
-                  className={`btn ${productFilter === 'bills' ? 'btn-primary' : 'btn-outline-secondary'}`}
-                  onClick={() => setProductFilter('bills')}
-                  title="Utility Bills, Airtime, Power"
-                >
-                  <i className="ti ti-receipt me-1" /> Bills
-                </button>
-                <button
-                  type="button"
-                  className={`btn ${productFilter === 'stocks' ? 'btn-primary' : 'btn-outline-secondary'}`}
-                  onClick={() => setProductFilter('stocks')}
-                  title="US & Local Equities / ETF Orders"
-                >
-                  <i className="ti ti-chart-candle me-1" /> Stocks
-                </button>
-              </div>
-
-              {/* State Filter */}
-              <select
-                className="form-select form-select-sm"
-                style={{ width: 'auto' }}
-                value={stateFilter}
-                onChange={(e) => setStateFilter(e.target.value)}
-              >
-                <option value="">All States</option>
+      <div className="work-filter mb-3" role="group" aria-label="View">
+        <button aria-pressed={activeTab === 'ledger'} onClick={() => setActiveTab('ledger')}>Ledger</button>
+        <button aria-pressed={activeTab === 'analytics'} onClick={() => setActiveTab('analytics')}>Analytics</button>
+      </div>
+      {activeTab === 'analytics' ? <TransactionsAnalyticsView /> : (
+        <Card>
+          <div className="desk-filters mb-3">
+            <input type="search" className="form-control" aria-label="Search transactions"
+              placeholder="ID, quote, email or recipient" value={searchQuery}
+              onChange={e => { setOffset(0); setSearchQuery(e.target.value); }} />
+            <label>Product on this page
+              <select className="form-select" value={productFilter}
+                onChange={e => setProductFilter(e.target.value as typeof productFilter)}>
+                <option value="all">All products</option>
+                <option value="crypto">Crypto</option>
+                <option value="fx">FX</option>
+                <option value="bills">Bills</option>
+                <option value="stocks">Stocks</option>
+              </select>
+            </label>
+            <label>Status
+              <select className="form-select" value={stateFilter}
+                onChange={e => { setOffset(0); setStateFilter(e.target.value); }}>
+                <option value="">All statuses</option>
                 <option value="completed">Completed</option>
-                <option value="payout_pending">Payout Pending</option>
-                <option value="stalled_awaiting_provider">Stalled (Awaiting Provider)</option>
-                <option value="deposit_detected">Deposit Detected</option>
-                <option value="awaiting_deposit">Awaiting Deposit</option>
-                <option value="refund_pending">Refund Pending</option>
+                <option value="payout_pending">Payout pending</option>
+                <option value="stalled_awaiting_provider">Waiting for provider</option>
+                <option value="deposit_detected">Deposit detected</option>
+                <option value="awaiting_deposit">Awaiting deposit</option>
+                <option value="refund_pending">Refund pending</option>
                 <option value="refunded">Refunded</option>
                 <option value="failed">Failed</option>
-                <option value="manual_review">Manual Review</option>
+                <option value="manual_review">Manual review</option>
               </select>
-            </div>
+            </label>
+            <button className="btn btn-outline-secondary" disabled={!searchQuery && !stateFilter && productFilter === 'all'}
+              onClick={() => { setSearchQuery(''); setStateFilter(''); setProductFilter('all'); setOffset(0); }}>Reset</button>
           </div>
-
-          {error ? (
-            <ErrorState error={error} />
-          ) : (
+          {error ? <ErrorState error={error} /> : (
             <DataTable
-              columns={['Transaction & Rail', 'Corridor / Flow', 'Inflow', 'Fulfillment Output', 'Customer', 'Status', 'Date', 'Interventions']}
-              rows={displayedTransactions}
-              render={(tx) => {
-                const isCrypto =
-                  Boolean(tx.source_network) ||
-                  ['USDT', 'USDC', 'BTC', 'ETH', 'SOL'].includes(tx.input_asset?.toUpperCase()) ||
-                  tx.destination_type === 'crypto_offramp';
-                const isBills = ['airtime', 'utility_bill', 'cable_tv', 'electricity', 'internet'].includes(
-                  tx.destination_type?.toLowerCase()
-                );
-                const isStocks = ['stock_purchase', 'equities', 'shares'].includes(
-                  tx.destination_type?.toLowerCase()
-                );
-
-                return [
-                  <div key="t" className="d-flex flex-column">
-                    <button
-                      type="button"
-                      className="btn btn-link p-0 text-start font-monospace fs-12 fw-semibold text-primary text-decoration-none"
-                      onClick={() => setDetailTx(tx)}
-                    >
-                      {tx.id ? tx.id.slice(0, 13) + '…' : '—'}
-                    </button>
-                    <div>
-                      {isCrypto ? (
-                        <span className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fs-10">
-                          <i className="ti ti-coin me-1" /> {tx.source_network || 'CRYPTO'}
-                        </span>
-                      ) : isBills ? (
-                        <span className="badge bg-info-subtle text-info-emphasis border border-info-subtle fs-10">
-                          <i className="ti ti-receipt me-1" /> BILLS
-                        </span>
-                      ) : isStocks ? (
-                        <span className="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle fs-10">
-                          <i className="ti ti-chart-candle me-1" /> EQUITIES
-                        </span>
-                      ) : (
-                        <span className="badge bg-secondary-subtle text-dark border fs-10">
-                          <i className="ti ti-arrows-left-right me-1" /> FX CORRIDOR
-                        </span>
-                      )}
-                    </div>
-                  </div>,
-                  <div key="c" className="d-flex flex-column">
-                    <span className="badge bg-light text-dark border font-monospace">{tx.corridor_code || `${tx.input_asset}/${tx.output_currency || 'NGN'}`}</span>
-                    <span className="text-muted fs-11 text-truncate" style={{ maxWidth: 120 }}>{tx.destination_type || 'bank_transfer'}</span>
-                  </div>,
-                  <span key="in" className="fw-semibold">
-                    {tx.input_amount} {tx.input_asset}
-                  </span>,
-                  <span key="out" className="text-success fw-semibold">
-                    {tx.output_amount} {tx.output_currency}
-                  </span>,
-                  <div key="u" className="d-flex flex-column">
-                    <span className="fs-12">{tx.user_email || 'Customer'}</span>
-                    <span className="text-muted fs-11 font-monospace">{tx.user_id ? tx.user_id.slice(0, 8) + '…' : '—'}</span>
-                  </div>,
-                  <div key="s" className="d-flex flex-column gap-1">
-                    <StatusPill status={tx.current_state} />
-                    {tx.failure_code && <small className="text-danger fs-10">{tx.failure_code}</small>}
-                  </div>,
-                  <span key="d" className="text-muted fs-12">
-                    {fmtDate(tx.created_at)}
-                  </span>,
-                  <div key="act" className="d-flex align-items-center gap-1">
+              columns={['Transaction', 'Customer', 'Inflow', 'Payout', 'Status', 'Date', 'Actions']}
+              rows={transactions === null ? null : displayedTransactions}
+              emptyTitle="No matching transactions"
+              emptyHint="Try another search or reset the filters."
+              render={tx => [
+                <div key="id">
+                  <button type="button" className="btn btn-link p-0 text-start" onClick={() => setDetailTx(tx)}>{tx.id}</button>
+                  <small className="text-muted d-block">{tx.source_network || tx.corridor_code}</small>
+                </div>,
+                <span key="user">{tx.user_email || tx.user_id || '—'}</span>,
+                <strong key="in">{tx.input_amount} {tx.input_asset}</strong>,
+                <strong key="out">{tx.output_amount} {tx.output_currency}</strong>,
+                <div key="state"><StatusPill status={tx.current_state} />{tx.failure_code && <small className="d-block text-danger">{tx.failure_code}</small>}</div>,
+                fmtDate(tx.created_at),
+                <div key="act" className="d-flex align-items-center gap-1">
                     <button
                       type="button"
                       className="btn btn-default btn-icon btn-sm"
                       onClick={() => setDetailTx(tx)}
-                      title="Inspect Multi-Rail Pipeline"
+                      title="Transaction details"
                     >
                       <i className="ti ti-eye fs-lg" />
                     </button>
@@ -341,193 +227,39 @@ export default function AdminTransactionsPage() {
                     >
                       <i className="ti ti-arrow-back-up fs-lg" />
                     </button>
-                  </div>,
-                ];
-              }}
+                </div>,
+              ]}
             />
           )}
+          {!error && total > 50 && <div className="ops-tools mt-3">
+            <button className="btn btn-light" disabled={!offset || loading} onClick={() => setOffset(offset - 50)}>Previous</button>
+            {offset + 1}–{Math.min(offset + 50, total)} of {total}
+            <button className="btn btn-light" disabled={offset + 50 >= total || loading} onClick={() => setOffset(offset + 50)}>Next</button>
+          </div>}
         </Card>
       )}
 
-      {/* Multi-Rail Transaction Details Inspector Modal */}
       {detailTx && (
-        <Modal
-          title={`Multi-Rail Transaction Inspector — ${detailTx.id}`}
-          open={Boolean(detailTx)}
-          onClose={() => setDetailTx(null)}
-        >
-          {/* 3-Leg Pipeline Visualizer Header */}
-          <div className="mb-4 p-3 bg-light rounded-3 border">
-            <div className="d-flex justify-content-between align-items-center mb-2">
-              <span className="fs-12 fw-bold text-uppercase text-muted">Multi-Rail Execution Pipeline</span>
-              <span className="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace">
-                SLA &lt; 2 Minutes (Zero Gas)
-              </span>
-            </div>
-
-            <div className="row g-2 text-center position-relative">
-              {/* Leg 1 */}
-              <div className="col-4">
-                <div className="p-2 bg-white rounded border h-100 shadow-sm">
-                  <span className="badge bg-warning-subtle text-warning-emphasis mb-1">Leg 1: Inflow</span>
-                  <div className="fw-bold fs-13 text-dark text-truncate">
-                    {detailTx.input_amount} {detailTx.input_asset}
-                  </div>
-                  <div className="text-muted fs-11 text-truncate">
-                    {detailTx.source_network ? `${detailTx.source_network} Custody` : 'Wallet / Virtual Account'}
-                  </div>
-                </div>
-              </div>
-
-              {/* Leg 2 */}
-              <div className="col-4">
-                <div className="p-2 bg-white rounded border h-100 shadow-sm">
-                  <span className="badge bg-info-subtle text-info-emphasis mb-1">Leg 2: FX Corridor</span>
-                  <div className="fw-bold fs-13 text-dark text-truncate">
-                    {detailTx.corridor_code || `${detailTx.input_asset}/${detailTx.output_currency || 'NGN'}`}
-                  </div>
-                  <div className="text-muted fs-11 text-truncate">
-                    Paystack Margin + Buffer
-                  </div>
-                </div>
-              </div>
-
-              {/* Leg 3 */}
-              <div className="col-4">
-                <div className="p-2 bg-white rounded border h-100 shadow-sm">
-                  <span className="badge bg-success-subtle text-success-emphasis mb-1">Leg 3: Fulfillment</span>
-                  <div className="fw-bold fs-13 text-success text-truncate">
-                    {detailTx.output_amount} {detailTx.output_currency}
-                  </div>
-                  <div className="text-muted fs-11 text-truncate">
-                    {detailTx.destination_type || 'Bank Transfer'}
-                  </div>
-                </div>
-              </div>
-            </div>
+        <Modal title={`Transaction ${detailTx.id}`} open onClose={() => setDetailTx(null)} width="600px">
+          <div className="transfer-pair">
+            <div>Inflow<strong>{detailTx.input_amount} {detailTx.input_asset}</strong></div>
+            <div>Payout<strong>{detailTx.output_amount} {detailTx.output_currency}</strong></div>
           </div>
-
-          {/* Leg-by-Leg Detailed Cards */}
-          <div className="d-flex flex-column gap-3 mb-3">
-            {/* Card 1: Inflow / Deposit Rail */}
-            <div className="card p-3 border shadow-sm">
-              <div className="d-flex justify-content-between align-items-center mb-2">
-                <h6 className="fw-bold fs-13 text-dark mb-0">
-                  <i className="ti ti-arrow-down-left me-1 text-warning" /> Leg 1: Inflow / Deposit Rail
-                </h6>
-                <span className="badge bg-light text-dark border fs-11 font-monospace">
-                  {detailTx.source_network ? `CRYPTO (${detailTx.source_network})` : 'FIAT / WALLET'}
-                </span>
-              </div>
-              <div className="row g-2 fs-12">
-                <div className="col-sm-6">
-                  <span className="text-muted d-block">Deposit Amount:</span>
-                  <strong className="text-dark">{detailTx.input_amount} {detailTx.input_asset}</strong>
-                </div>
-                <div className="col-sm-6">
-                  <span className="text-muted d-block">Custodian Rail:</span>
-                  <span>{detailTx.source_network ? 'Quidax Omnibus Custody (Zero-Gas)' : 'Fincra / Providus Core'}</span>
-                </div>
-                <div className="col-sm-6">
-                  <span className="text-muted d-block">Source Reference / Address:</span>
-                  <span className="font-monospace text-truncate d-block" title={detailTx.source_address || detailTx.id}>
-                    {detailTx.source_address || detailTx.deposit_reference || `DEP-${detailTx.id?.slice(0, 12)}`}
-                  </span>
-                </div>
-                <div className="col-sm-6">
-                  <span className="text-muted d-block">Confirmation Posture:</span>
-                  <span className="text-success fw-semibold">
-                    <i className="ti ti-check me-1" />
-                    {detailTx.source_network === 'TRC20' ? 'Confirmed (19 blocks)' : detailTx.source_network === 'ERC20' ? 'Confirmed (12 blocks)' : 'Settled'}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Card 2: FX Corridor Engine */}
-            <div className="card p-3 border shadow-sm">
-              <div className="d-flex justify-content-between align-items-center mb-2">
-                <h6 className="fw-bold fs-13 text-dark mb-0">
-                  <i className="ti ti-arrows-left-right me-1 text-info" /> Leg 2: FX Corridor Engine &amp; Pricing
-                </h6>
-                <span className="badge bg-info-subtle text-info border fs-11 font-monospace">
-                  {detailTx.corridor_code || 'USDT/NGN'}
-                </span>
-              </div>
-              <div className="row g-2 fs-12">
-                <div className="col-sm-6">
-                  <span className="text-muted d-block">Conversion Corridor:</span>
-                  <strong className="text-dark">{detailTx.input_asset} &rarr; {detailTx.output_currency}</strong>
-                </div>
-                <div className="col-sm-6">
-                  <span className="text-muted d-block">Exchange / Execution Rate:</span>
-                  <span className="font-monospace text-dark">
-                    1 {detailTx.input_asset} = {detailTx.market_rate || detailTx.exchange_rate || '1,480.00'} {detailTx.output_currency}
-                  </span>
-                </div>
-                <div className="col-sm-6">
-                  <span className="text-muted d-block">Fee Model:</span>
-                  <span>Paystack-model Tiered Fee + Provider Buffer</span>
-                </div>
-                <div className="col-sm-6">
-                  <span className="text-muted d-block">Total Platform Fee:</span>
-                  <span className="text-dark fw-semibold">{detailTx.fee_amount ? `${detailTx.fee_amount} ${detailTx.fee_currency || detailTx.output_currency}` : 'Included in corridor quote'}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Card 3: Destination Fulfillment Rail */}
-            <div className="card p-3 border shadow-sm">
-              <div className="d-flex justify-content-between align-items-center mb-2">
-                <h6 className="fw-bold fs-13 text-dark mb-0">
-                  <i className="ti ti-arrow-up-right me-1 text-success" /> Leg 3: Destination Fulfillment Rail
-                </h6>
-                <StatusPill status={detailTx.current_state} />
-              </div>
-              <div className="row g-2 fs-12">
-                <div className="col-sm-6">
-                  <span className="text-muted d-block">Dispatched Output:</span>
-                  <strong className="text-success fs-14">{detailTx.output_amount} {detailTx.output_currency}</strong>
-                </div>
-                <div className="col-sm-6">
-                  <span className="text-muted d-block">Fulfillment Rail:</span>
-                  <span className="badge bg-light text-dark border text-uppercase">
-                    {detailTx.destination_type || 'BANK_TRANSFER'}
-                  </span>
-                </div>
-                <div className="col-sm-6">
-                  <span className="text-muted d-block">Beneficiary / Destination:</span>
-                  <span className="fw-semibold text-dark">
-                    {detailTx.recipient_name || detailTx.destination_masked || 'Customer Beneficiary'}
-                  </span>
-                </div>
-                <div className="col-sm-6">
-                  <span className="text-muted d-block">Provider Clearing Ref:</span>
-                  <span className="font-monospace text-muted">
-                    {detailTx.provider_ref || detailTx.payout_reference || `RAIL-${detailTx.id?.slice(0, 10)}`}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Hold / Failure banner if present */}
-            {detailTx.failure_reason && (
-              <div className="p-3 bg-danger-subtle text-danger rounded-3 border border-danger-subtle fs-13">
-                <strong className="d-block mb-1">
-                  <i className="ti ti-alert-triangle me-1" /> Pipeline Stalled / Exception Reason:
-                </strong>
-                <span>{detailTx.failure_reason}</span>
-              </div>
-            )}
-          </div>
-
-          {/* Leg-Level Targeted Interventions */}
-          <div className="p-3 bg-light rounded-3 border d-flex justify-content-between align-items-center">
-            <div>
-              <span className="fw-semibold fs-12 text-dark d-block">Administrative Interventions</span>
-              <span className="text-muted fs-11">Dual-control tracked: all actions log operator ID and audit reason.</span>
-            </div>
-            <div className="d-flex gap-2">
+          <dl className="review-fields">
+            <dt>Status</dt><dd><StatusPill status={detailTx.current_state} /></dd>
+            <dt>Created</dt><dd>{fmtDate(detailTx.created_at, true)}</dd>
+            <dt>Customer</dt><dd>{detailTx.user_email || detailTx.user_id || '—'}</dd>
+            <dt>Recipient</dt><dd>{detailTx.recipient_name || detailTx.destination_masked || '—'}</dd>
+            <dt>Source</dt><dd>{detailTx.source_network || detailTx.corridor_code || '—'}</dd>
+            <dt>Deposit reference</dt><dd>{detailTx.source_address || detailTx.deposit_reference || '—'}</dd>
+            <dt>Exchange rate</dt><dd>{detailTx.market_rate ?? detailTx.exchange_rate ?? '—'}</dd>
+            <dt>Fee</dt><dd>{detailTx.fee_amount == null ? '—' : `${detailTx.fee_amount} ${detailTx.fee_currency || ''}`}</dd>
+            <dt>Payout method</dt><dd>{(detailTx.destination_type || detailTx.payout_mode || '—').replaceAll('_', ' ')}</dd>
+            <dt>Provider reference</dt><dd>{detailTx.provider_ref || detailTx.payout_reference || '—'}</dd>
+          </dl>
+          {detailTx.failure_reason && <p className="text-danger">{detailTx.failure_reason}</p>}
+          <div className="ops-tools border-top pt-3">
+            <div className="ops-tools">
               <button
                 type="button"
                 className="btn btn-outline-primary btn-sm"
@@ -537,7 +269,7 @@ export default function AdminTransactionsPage() {
                   openResolution(t, 'retry');
                 }}
               >
-                <i className="ti ti-refresh me-1" /> Retry Payout Rail
+                Retry payout
               </button>
               <button
                 type="button"
@@ -548,7 +280,7 @@ export default function AdminTransactionsPage() {
                   openResolution(t, 'force_complete');
                 }}
               >
-                <i className="ti ti-check me-1" /> Force Complete
+                Mark as paid
               </button>
               <button
                 type="button"
@@ -559,7 +291,7 @@ export default function AdminTransactionsPage() {
                   openResolution(t, 'reverse');
                 }}
               >
-                <i className="ti ti-arrow-back-up me-1" /> Reverse &amp; Refund
+                Reverse and refund
               </button>
             </div>
           </div>
@@ -569,7 +301,7 @@ export default function AdminTransactionsPage() {
       {/* Manual Intervention & Resolution Modal */}
       {selectedTx && (
         <Modal
-          title={`Intervention — ${resolutionAction.toUpperCase().replace('_', ' ')}`}
+          title={`Action: ${resolutionAction.replace('_', ' ')}`}
           open={Boolean(selectedTx)}
           onClose={() => setSelectedTx(null)}
         >

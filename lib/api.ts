@@ -1,3 +1,5 @@
+import { demoApprovals } from './demoApprovals';
+
 /* Pan-African Exchange — API client (TypeScript port of web/assets/js/api.js).
  * Plain-JSON Chi backend at /v1. Opaque rotating tokens in localStorage with
  * single-flight refresh on 401. Includes graceful dummy fallback engine for prototype & simulation mode. */
@@ -78,6 +80,8 @@ export interface RequestOptions {
 function resolveDummyFallback(path: string, method: string = 'GET', body?: unknown): any {
   const cleanPath = path.split('?')[0].replace(/\/+$/, '');
   const m = method.toUpperCase();
+
+  if (cleanPath.startsWith('/admin/approvals')) return demoApprovals(path, m, body);
 
   // For any write mutation, return success
   if (m === 'POST' || m === 'PUT' || m === 'PATCH' || m === 'DELETE') {
@@ -615,7 +619,7 @@ function resolveDummyFallback(path: string, method: string = 'GET', body?: unkno
   }
 
   // Control Plane & Approvals
-  if (cleanPath.startsWith('/admin/control-plane') || cleanPath.startsWith('/admin/approvals')) {
+  if (cleanPath.startsWith('/admin/control-plane')) {
     return {
       approvals: [
         { id: 'APPR-8901', action_type: 'payout_refund', requested_by: 'Emeka Eze', status: 'pending', created_at: new Date().toISOString() },
