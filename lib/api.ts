@@ -82,6 +82,160 @@ function resolveDummyFallback(path: string, method: string = 'GET', body?: unkno
   const m = method.toUpperCase();
 
   if (cleanPath.startsWith('/admin/approvals')) return demoApprovals(path, m, body);
+  if (cleanPath === '/admin/corridors/payout-routing' || cleanPath === '/admin/corridors/payout-routing/history') {
+    const sKey = 'demo.payoutRoutingSettings';
+    const hKey = 'demo.payoutRoutingHistory';
+    const nowIso = new Date().toISOString();
+    const settings: any[] = JSON.parse(sessionStorage.getItem(sKey) || 'null') || [
+      {
+        id: 'PR-NGN-NG',
+        currency_code: 'NGN',
+        country_iso2: 'NG',
+        destination_type: 'bank_account',
+        mode: 'direct_settlement',
+        direct_provider_name: 'quidax',
+        float_provider_name: 'eversend',
+        active_payout_provider: 'quidax',
+        reason: 'Default Day-1 Option A: direct settlement payout without float splitting',
+        created_at: nowIso,
+        updated_at: nowIso,
+      },
+      {
+        id: 'PR-USD-US',
+        currency_code: 'USD',
+        country_iso2: 'US',
+        destination_type: 'bank_account',
+        mode: 'direct_settlement',
+        direct_provider_name: 'quidax',
+        float_provider_name: 'eversend',
+        active_payout_provider: 'quidax',
+        reason: 'Default Day-1 Option A: direct settlement payout without float splitting',
+        created_at: nowIso,
+        updated_at: nowIso,
+      },
+    ];
+    const history: any[] = JSON.parse(sessionStorage.getItem(hKey) || 'null') || [];
+    if (cleanPath.endsWith('/history')) {
+      return { history };
+    }
+    if (m === 'PUT' && body && typeof body === 'object') {
+      const b = body as Record<string, string>;
+      const cur = (b.currency_code || 'NGN').toUpperCase();
+      const cty = (b.country_iso2 || 'NG').toUpperCase();
+      const dst = (b.destination_type || 'bank_account').toLowerCase();
+      const nextMode = (b.mode || 'direct_settlement').toLowerCase();
+      const direct = (b.direct_provider_name || 'quidax').toLowerCase();
+      const flt = (b.float_provider_name || 'eversend').toLowerCase();
+      let existing = settings.find(
+        (s) => s.currency_code === cur && s.country_iso2 === cty && s.destination_type === dst
+      );
+      const prevMode = existing ? existing.mode : '';
+      const active = nextMode === 'prefunded_float' ? flt : direct;
+      const fallback = nextMode === 'prefunded_float' ? direct : undefined;
+      if (existing) {
+        Object.assign(existing, {
+          mode: nextMode,
+          direct_provider_name: direct,
+          float_provider_name: flt,
+          active_payout_provider: active,
+          fallback_payout_provider: fallback,
+          reason: b.reason || '',
+          updated_at: nowIso,
+        });
+      } else {
+        existing = {
+          id: `PR-${cur}-${cty}`,
+          currency_code: cur,
+          country_iso2: cty,
+          destination_type: dst,
+          mode: nextMode,
+          direct_provider_name: direct,
+          float_provider_name: flt,
+          active_payout_provider: active,
+          fallback_payout_provider: fallback,
+          reason: b.reason || '',
+          created_at: nowIso,
+          updated_at: nowIso,
+        };
+        settings.push(existing);
+      }
+      history.unshift({
+        id: history.length + 1,
+        currency_code: cur,
+        country_iso2: cty,
+        destination_type: dst,
+        previous_mode: prevMode,
+        new_mode: nextMode,
+        direct_provider_name: direct,
+        float_provider_name: flt,
+        reason: b.reason || '',
+        changed_at: nowIso,
+      });
+      sessionStorage.setItem(sKey, JSON.stringify(settings));
+      sessionStorage.setItem(hKey, JSON.stringify(history));
+      return existing;
+    }
+    return { settings };
+  }
+  if (cleanPath === '/quotes' && m === 'POST') {
+    const input = body as { source_amount: string; destination_currency: string };
+    const rate = input.destination_currency === 'NGN' ? 1550 : 15.5;
+    return {
+      id: `demo-${Date.now()}`, ...input, mid_market_rate: rate, platform_fee: 0,
+      destination_amount: (Number(input.source_amount) * rate).toFixed(2),
+      expires_at: new Date(Date.now() + 60000).toISOString(),
+    };
+  }
+  if (cleanPath === '/transactions' && m === 'POST') {
+    return { status: 'simulated', reference: `demo-${Date.now()}`, created_at: new Date().toISOString() };
+  }
+  if (cleanPath === '/beneficiaries' || cleanPath.startsWith('/beneficiaries/')) {
+    const key = 'demo.beneficiaries';
+    let rows = JSON.parse(sessionStorage.getItem(key) || 'null') || [
+      { id: 'BEN-01', name: 'Chioma Adeleke', destination_type: 'bank_account', destination_masked: '••••6789', country_code: 'NG', currency: 'NGN' },
+      { id: 'BEN-02', name: 'Kwame Mensah', destination_type: 'bank_account', destination_masked: '••••3210', country_code: 'GH', currency: 'GHS' },
+    ];
+    const id = cleanPath.split('/')[2];
+    const input = body as Record<string, string>;
+    if (m === 'POST') rows.push({
+      id: `demo-${Date.now()}`, nickname: input.nickname, destination_type: input.destination_type,
+      destination_masked: `••••${input.destination.slice(-4)}`, country_code: input.country_code,
+    });
+    if (m === 'PATCH') rows = rows.map((row: { id: string }) => row.id === id ? { ...row, nickname: input.nickname } : row);
+    if (m === 'DELETE') rows = rows.filter((row: { id: string }) => row.id !== id);
+    sessionStorage.setItem(key, JSON.stringify(rows));
+    return { beneficiaries: rows, items: rows };
+  }
+  if (cleanPath === '/notifications/preferences') {
+    const key = 'demo.notificationChannels';
+    const preferences = JSON.parse(sessionStorage.getItem(key) || 'null') ||
+      ['wallet_credit', 'dividend'].flatMap(key => ['email', 'sms', 'push'].map(channel =>
+        ({ key, channel, enabled: channel === 'email', mandatory: false })));
+    if (m === 'PUT' && body && typeof body === 'object' && 'preferences' in body && Array.isArray(body.preferences)) {
+      for (const row of preferences) Object.assign(row, body.preferences.find(update => update.key === row.key && update.channel === row.channel));
+      sessionStorage.setItem(key, JSON.stringify(preferences));
+    }
+    return { preferences };
+  }
+  if (cleanPath.startsWith('/notifications')) {
+    const key = 'demo.notifications';
+    let rows: { id: string; type: string; read_at: string | null }[] =
+      JSON.parse(sessionStorage.getItem(key) || 'null') || [
+        { id: 'NOTIF-01', type: 'wallet', title: 'Wallet credited', body: '₦2,450,000 received via NIP.', read_at: null, created_at: new Date().toISOString() },
+        { id: 'NOTIF-02', type: 'dividend', title: 'Dividend received', body: '$45.20 received for NVDA.', read_at: '2026-10-09', created_at: new Date(Date.now() - 86400000).toISOString() },
+      ];
+    const id = cleanPath.split('/')[2];
+    if (m === 'DELETE') rows = rows.filter(row => row.id !== id);
+    if (m === 'PATCH' || m === 'POST') {
+      for (const row of rows) if (id === 'read-all' || id === row.id) row.read_at ||= new Date().toISOString();
+    }
+    sessionStorage.setItem(key, JSON.stringify(rows));
+    const query = new URLSearchParams(path.split('?')[1]);
+    const notifications = rows.filter(row =>
+      (query.get('unread_only') !== 'true' || !row.read_at) &&
+      (!query.get('category') || query.get('category') === row.type));
+    return { notifications, items: notifications };
+  }
 
   // For any write mutation, return success
   if (m === 'POST' || m === 'PUT' || m === 'PATCH' || m === 'DELETE') {
@@ -131,7 +285,12 @@ function resolveDummyFallback(path: string, method: string = 'GET', body?: unkno
   }
 
   // Corridors & Assets
-  if (cleanPath.startsWith('/admin/corridors') || cleanPath === '/corridors') {
+  if (cleanPath === '/corridors') return {
+    corridors: ['NGN', 'GHS'].map(destination_currency => ({
+      source_asset: 'USDT', destination_currency, destination_country_iso2: destination_currency.slice(0, 2), is_active: true,
+    })),
+  };
+  if (cleanPath.startsWith('/admin/corridors')) {
     return {
       corridors: [
         { code: 'USD/NGN', source_asset: 'USD', destination_asset: 'NGN', status: 'active' },
@@ -149,10 +308,8 @@ function resolveDummyFallback(path: string, method: string = 'GET', body?: unkno
   if (cleanPath === '/assets') {
     return {
       items: [
-        { code: 'USD', name: 'US Dollar', symbol: '$' },
-        { code: 'NGN', name: 'Nigerian Naira', symbol: '₦' },
-        { code: 'EUR', name: 'Euro', symbol: '€' },
-        { code: 'USDT', name: 'Tether USD', symbol: '₮' },
+        { symbol: 'USDT', network_code: 'TRON', destination_currencies: ['NGN', 'GHS'] },
+        { symbol: 'USDT', network_code: 'ETHEREUM', destination_currencies: ['NGN'] },
       ],
     };
   }
@@ -198,8 +355,8 @@ function resolveDummyFallback(path: string, method: string = 'GET', body?: unkno
     };
   }
 
-  if (cleanPath.startsWith('/admin/transactions') || cleanPath === '/transactions') {
-    return {
+  if (cleanPath.startsWith('/admin/transactions') || cleanPath === '/transactions' || cleanPath.startsWith('/transactions/')) {
+    const sample = {
       items: [
         { id: 'TX-89210', corridor_code: 'USD/NGN', input_asset: 'USD', input_amount: '500.00', output_currency: 'NGN', output_amount: '775,000.00', user_email: 'chioma@example.com', recipient_name: 'Chioma Okonjo', current_state: 'completed', payout_mode: 'instant_nip', created_at: new Date(Date.now() - 15 * 60000).toISOString() },
         { id: 'TX-89211', corridor_code: 'EUR/GHS', input_asset: 'EUR', input_amount: '200.00', output_currency: 'GHS', output_amount: '3,100.00', user_email: 'kwame@example.com', recipient_name: 'Kwame Mensah', current_state: 'completed', payout_mode: 'mobile_money', created_at: new Date(Date.now() - 45 * 60000).toISOString() },
@@ -207,6 +364,15 @@ function resolveDummyFallback(path: string, method: string = 'GET', body?: unkno
       ],
       total: 3,
     };
+    if (cleanPath.startsWith('/admin/')) return sample;
+    const items = sample.items.map(row => ({
+      ...row, source_asset: row.input_asset, source_amount: row.input_amount.replaceAll(',', ''),
+      destination_currency: row.output_currency, destination_amount: row.output_amount.replaceAll(',', ''),
+      status: row.current_state === 'payout_pending' ? 'pending' : row.current_state,
+    }));
+    if (cleanPath.endsWith('/events')) return { events: [] };
+    if (cleanPath !== '/transactions') return { transaction: items.find(row => row.id === cleanPath.split('/')[2]) };
+    return { items, total: items.length };
   }
 
   // Users & Staff
@@ -644,19 +810,6 @@ function resolveDummyFallback(path: string, method: string = 'GET', body?: unkno
     };
   }
 
-  if (cleanPath === '/beneficiaries') {
-    return {
-      beneficiaries: [
-        { id: 'BEN-01', name: 'Chioma Adeleke', bank_name: 'Guaranty Trust Bank', account_number: '0123456789', currency: 'NGN' },
-        { id: 'BEN-02', name: 'Kwame Mensah', bank_name: 'Ecobank Ghana', account_number: '9876543210', currency: 'GHS' },
-      ],
-      items: [
-        { id: 'BEN-01', name: 'Chioma Adeleke', bank_name: 'Guaranty Trust Bank', account_number: '0123456789', currency: 'NGN' },
-        { id: 'BEN-02', name: 'Kwame Mensah', bank_name: 'Ecobank Ghana', account_number: '9876543210', currency: 'GHS' },
-      ],
-    };
-  }
-
   if (cleanPath === '/billers') {
     return {
       billers: [
@@ -670,18 +823,6 @@ function resolveDummyFallback(path: string, method: string = 'GET', body?: unkno
     };
   }
 
-  if (cleanPath.startsWith('/notifications')) {
-    return {
-      notifications: [
-        { id: 'NOTIF-01', title: 'Wallet Credited', body: '₦2,450,000 received via NIP direct bank deposit.', read_at: null, created_at: new Date().toISOString() },
-        { id: 'NOTIF-02', title: 'Dividend Received', body: '$45.20 cash dividend credited for NVDA holding.', read_at: '2026-10-09', created_at: new Date(Date.now() - 86400000).toISOString() },
-      ],
-      items: [
-        { id: 'NOTIF-01', title: 'Wallet Credited', body: '₦2,450,000 received via NIP direct bank deposit.', read_at: null, created_at: new Date().toISOString() },
-        { id: 'NOTIF-02', title: 'Dividend Received', body: '$45.20 cash dividend credited for NVDA holding.', read_at: '2026-10-09', created_at: new Date(Date.now() - 86400000).toISOString() },
-      ],
-    };
-  }
 
   // Generic safe fallback for mutation endpoints
   if (method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE') {

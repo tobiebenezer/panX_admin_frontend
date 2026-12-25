@@ -4,12 +4,14 @@ import { useCallback, useEffect, useState, FormEvent } from 'react';
 import { api, listOf } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { Card, DataTable, ErrorState, Modal, PageHeader, StatusPill } from '@/components/ui';
+import { PayoutRoutingPanel } from '@/components/admin/PayoutRoutingPanel';
 import { useToast } from '@/components/Toast';
 
-type TabName = 'health' | 'failovers' | 'chains' | 'reorgs';
+type TabName = 'health' | 'payout_routing' | 'failovers' | 'chains' | 'reorgs';
 
 const TAB_TITLES: Record<TabName, string> = {
   health: 'Provider Health',
+  payout_routing: 'Payout Routing',
   failovers: 'Failover Routing',
   chains: 'Chain Monitoring',
   reorgs: 'Reorg Events',
@@ -17,6 +19,7 @@ const TAB_TITLES: Record<TabName, string> = {
 
 const TAB_ICONS: Record<TabName, string> = {
   health: 'pulse',
+  payout_routing: 'arrows-split-2',
   failovers: 'arrows-left-right',
   chains: 'link',
   reorgs: 'history',
@@ -166,12 +169,21 @@ export default function AdminProvidersPage() {
   }, [toast]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const requested = new URLSearchParams(window.location.search).get('tab');
+    if (requested && requested in TAB_TITLES) {
+      setTab(requested as TabName);
+    }
+  }, []);
+
+  useEffect(() => {
     loadMetrics();
     loadCalls();
     loadFailovers(true);
   }, [loadMetrics, loadCalls, loadFailovers]);
 
   useEffect(() => {
+    if (tab === 'payout_routing') return;
     if (tab === 'health') loadHealth();
     else if (tab === 'failovers') loadFailovers();
     else if (tab === 'chains') loadChains();
@@ -386,7 +398,7 @@ export default function AdminProvidersPage() {
   return (
     <div>
       <PageHeader
-        title="Providers & Infrastructure"
+        title="Providers"
         actions={
           <div className="d-flex gap-2">
             <button
@@ -394,7 +406,7 @@ export default function AdminProvidersPage() {
               className="btn btn-primary btn-sm d-flex align-items-center gap-1 shadow-sm"
               onClick={() => setFailoverModalOpen(true)}
             >
-              <i className="ti ti-arrows-left-right" /> Switch Failover Route
+              <i className="ti ti-arrows-left-right" /> Change route
             </button>
             <button
               type="button"
@@ -442,22 +454,26 @@ export default function AdminProvidersPage() {
         ))}
       </ul>
 
-      <Card
-        title={TAB_TITLES[tab]}
-        className="shadow-sm border-0"
-        bodyClassName="p-0"
-        actions={
-          tab === 'chains' ? (
-            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={triggerChainRun}>
-              <i className="ti ti-player-play me-1" /> Trigger Chain Poll
-            </button>
-          ) : undefined
-        }
-      >
-        {tabBody()}
-      </Card>
+      {tab === 'payout_routing' ? (
+        <PayoutRoutingPanel />
+      ) : (
+        <Card
+          title={TAB_TITLES[tab]}
+          className="shadow-sm border-0"
+          bodyClassName="p-0"
+          actions={
+            tab === 'chains' ? (
+              <button type="button" className="btn btn-outline-secondary btn-sm" onClick={triggerChainRun}>
+                Trigger Chain Poll
+              </button>
+            ) : undefined
+          }
+        >
+          {tabBody()}
+        </Card>
+      )}
 
-      <Card title="Live Provider Telemetry" className="shadow-sm border-0 mt-4" bodyClassName="p-0">
+      <Card title="Provider health" className="shadow-sm border-0 mt-4" bodyClassName="p-0">
         <DataTable
           columns={['Layer', 'Provider', 'Operation', 'Latency', 'Outcome', 'Timestamp']}
           rows={callsRows}
