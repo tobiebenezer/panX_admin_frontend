@@ -23,6 +23,8 @@ const NOTIF_ICONS: Record<string, string> = {
 const PAGE_SIZE = 20;
 
 interface Notif {
+  category?: string;
+  event_type?: string;
   id?: string;
   type?: string;
   title?: string;
@@ -79,7 +81,8 @@ export default function NotificationsPage() {
   const categories = useMemo(() => {
     const seen: Record<string, boolean> = {};
     items.forEach((n) => {
-      if (n.type) seen[n.type] = true;
+      const key = n.category || n.type;
+      if (key) seen[key] = true;
     });
     return Object.keys(seen);
   }, [items]);
@@ -87,23 +90,30 @@ export default function NotificationsPage() {
   async function markAllRead() {
     try {
       await api.post('/notifications/read-all', {});
+      window.dispatchEvent(new Event('notifications-changed'));
       fetchPage(0, false);
     } catch (err) {
       toast('error', (err as Error).message);
     }
   }
 
-  function markRead(n: Notif) {
+  async function markRead(n: Notif) {
     if (n.read_at || !n.id) return;
-    n.read_at = new Date().toISOString();
-    setItems((prev) => [...prev]);
-    api.patch(`/notifications/${encodeURIComponent(n.id)}/read`).catch(() => {});
+    try {
+      await api.patch(`/notifications/${encodeURIComponent(n.id)}/read`, { read: true });
+      setItems(prev => unreadOnly ? prev.filter(row => row.id !== n.id)
+        : prev.map(row => row.id === n.id ? { ...row, read_at: new Date().toISOString() } : row));
+      window.dispatchEvent(new Event('notifications-changed'));
+    } catch (err) {
+      toast('error', (err as Error).message);
+    }
   }
 
   async function archive(n: Notif) {
     if (!n.id) return;
     try {
       await api.del(`/notifications/${encodeURIComponent(n.id)}`);
+      window.dispatchEvent(new Event('notifications-changed'));
       setItems((prev) => prev.filter((x) => x.id !== n.id));
     } catch (err) {
       toast('error', (err as Error).message);
@@ -121,7 +131,7 @@ export default function NotificationsPage() {
           </button>
         }
       />
-      <Card title="Notification Inbox" className="shadow-sm border-0" bodyClassName="p-0">
+      <Card className="shadow-sm border-0" bodyClassName="p-0">
         <div className="d-flex flex-wrap gap-2 p-3 border-bottom bg-light bg-opacity-25">
           <button
             className={`btn btn-sm ${!unreadOnly && !category ? 'btn-primary' : 'btn-outline-secondary'}`}
@@ -160,7 +170,7 @@ export default function NotificationsPage() {
           <>
             <div className="notif-list">
               {items.map((n) => {
-                const icon = NOTIF_ICONS[n.type || ''] || 'bell';
+                const icon = NOTIF_ICONS[n.event_type || n.type || ''] || 'bell';
                 return (
                   <div
                     key={n.id}
@@ -177,9 +187,13 @@ export default function NotificationsPage() {
                       <i className={`ti ti-${icon}`} />
                     </div>
                     <div className="flex-grow-1 min-w-0">
-                      <div className="d-flex align-items-center justify-content-between mb-1">
+                      <div className="d-flex flex-wrap align-items-center justify-content-between mb-1">
                         <h6 className={`mb-0 fs-14 ${!n.read_at ? 'fw-bold text-dark' : 'fw-medium text-body'}`}>
-                          {n.title || n.subject || 'Notification'}
+                          {n.read_at ? n.title || n.subject || 'Notification' : (
+                            <button type="button" className="border-0 text-start p-0 bg-transparent text-reset fw-bold" title="Mark read">
+                              {n.title || n.subject || 'Notification'}
+                            </button>
+                          )}
                         </h6>
                         <span className="fs-12 text-muted ms-2 flex-shrink-0">{fmtDate(n.created_at, true)}</span>
                       </div>
@@ -209,7 +223,7 @@ export default function NotificationsPage() {
             ) : null}
           </>
         ) : (
-          <EmptyState icon="ti-bell-off" title="Inbox zero" hint="Notifications about quotes, payouts and disputes land here." />
+          <EmptyState icon="bell-off" title={unreadOnly ? 'No unread notifications' : 'No notifications'} />
         )}
       </Card>
     </>

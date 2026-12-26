@@ -1,59 +1,50 @@
 'use client';
 
-import { ADMIN_NAV, CUSTOMER_NAV } from '@/lib/nav';
+import { ADMIN_NAV, CUSTOMER_NAV, DEV_NAV, INVESTMENT_NAV, BILL_NAV, isBillRoute } from '@/lib/nav';
 import { useState, useEffect, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 
-interface CommandItem {
-  id: string;
-  category: 'Desks & Workspaces' | 'Quick Actions' | 'Entities (Customers/Tx)';
-  title: string;
-  subtitle: string;
-  href?: string;
-  action?: () => void;
-}
+const aliases: Record<string, string> = {
+  '/admin': 'backoffice overview dashboard home',
+  '/admin/bills': 'bill payments overview dashboard',
+  '/admin/bills/payments': 'receipts meter phone reference',
+  '/admin/bills/billers': 'airtime data cable electricity internet education',
+  '/admin/bills/providers': 'bills routing failover',
+  '/admin/bills/exceptions': 'failed refunds reversals reconciliation',
+  '/admin/pricing/bills': 'rates commission discounts margin calculator',
+  '/admin/investments': 'portfolio management holdings performance allocation AUM',
+  '/admin/investments/orders': 'buy sell trades failed orders',
+  '/admin/investments/console': 'customers investors portfolio accounts',
+  '/admin/investments/securities': 'stocks tickers symbols',
+  '/admin/investments/reconciliation': 'discrepancies holdings mismatch',
+  '/admin/engineering': 'engineering jobs workers dead letter queue DLQ feature flags migrations',
+  '/admin/observability': 'dev console errors telemetry systems',
+  '/admin/control-plane': 'kill switches breakers pause outbound config',
+  '/admin/providers': 'routing failover chains',
+  '/admin/kyc': 'KYC identity',
+  '/admin/users': 'KYB users',
+  '/admin/compliance': 'AML screening sanctions',
+  '/admin/executive': 'executive board',
+  '/admin/rbac': 'RBAC access',
+  '/admin/people': 'on-call duty',
+  '/admin/pricing': 'FX pricing',
+  '/admin/finance': 'balances liquidity',
+};
 
-const COMMAND_REGISTRY: CommandItem[] = [
-  // Desks
-  { id: 'desk-cmd', category: 'Desks & Workspaces', title: 'Command centre', subtitle: 'Work queue and provider health', href: '/admin' },
-  { id: 'desk-exec', category: 'Desks & Workspaces', title: 'Executive & Stakeholder Scorecard', subtitle: 'Board metrics, gross margin, corridor economics & targets', href: '/admin/executive' },
-  { id: 'desk-users', category: 'Desks & Workspaces', title: 'Customer 360 & KYB Directory', subtitle: 'Search users, tiers, risk profiles, and business accounts', href: '/admin/users' },
-  { id: 'desk-recon', category: 'Desks & Workspaces', title: 'Reconciliation Desk', subtitle: 'Provider ledger vs internal ledger mismatches & stalled queue', href: '/admin/reconciliation' },
-  { id: 'desk-inv', category: 'Desks & Workspaces', title: 'Investments & Custody Back Office', subtitle: 'NGX & US securities catalog, broker feeds & dividend actions', href: '/admin/investments' },
-  { id: 'desk-comp', category: 'Desks & Workspaces', title: 'Compliance & AML Monitor', subtitle: 'Sanctions flags, SAR filings & STR regulatory register', href: '/admin/compliance' },
-  { id: 'desk-disp', category: 'Desks & Workspaces', title: 'Disputes & Support Ops', subtitle: 'Chargebacks, stalled payouts & customer ticket resolution', href: '/admin/disputes' },
-  { id: 'desk-fin', category: 'Desks & Workspaces', title: 'Treasury & Liquidity Desk', subtitle: 'Provider prefunding runways, fiat bank balances & fx spreads', href: '/admin/finance' },
-  { id: 'desk-ctrl', category: 'Desks & Workspaces', title: 'Platform Control & Emergency Kill-Switches', subtitle: 'Superadmin overrides, corridor pauses & gateway breakers', href: '/admin/control-plane' },
-  { id: 'desk-appr', category: 'Desks & Workspaces', title: 'Maker-Checker Approval Queue', subtitle: 'Dual authorization queue for refunds, limits & rate changes', href: '/admin/approvals' },
-  { id: 'desk-eng', category: 'Desks & Workspaces', title: 'Engineering Console', subtitle: 'Dead letter replays, webhook logs, database migrations & queues', href: '/admin/engineering' },
-  { id: 'desk-prod', category: 'Desks & Workspaces', title: 'Product & Comms Desk', subtitle: 'In-app announcements, email templates & conversion funnels', href: '/admin/product' },
-  { id: 'desk-legal', category: 'Desks & Workspaces', title: 'Legal & Regulatory Calendar', subtitle: 'SEC/CBN reporting deadlines, policy registry & auditor access', href: '/admin/legal' },
-  { id: 'desk-ppl', category: 'Desks & Workspaces', title: 'People, Access & On-Call Desk', subtitle: 'Staff RBAC directory, on-call schedules & incident rotations', href: '/admin/people' },
-  { id: 'desk-audit', category: 'Desks & Workspaces', title: 'Immutable Audit Trail', subtitle: 'Tamper-evident logs of every staff action & PII access record', href: '/admin/audit-logs' },
-
-  // Quick Actions
-  { id: 'act-killswitch', category: 'Quick Actions', title: 'Emergency Kill-Switch (All Outbound Rails)', subtitle: 'Requires a second approver to halt NGN and USD payouts', href: '/admin/control-plane?action=killswitch' },
-  { id: 'act-prov-switch', category: 'Quick Actions', title: 'Toggle Provider Circuit Breaker (Flutterwave / YellowCard)', subtitle: 'Reroute live traffic immediately to fallback provider', href: '/admin/providers' },
-  { id: 'act-recon-run', category: 'Quick Actions', title: 'Trigger Automated Nightly Recon Batch', subtitle: 'Compare internal ledgers against DriveWealth & Anchor bank files', href: '/admin/reconciliation?trigger=auto' },
-
-  // Sample Entities
-  { id: 'ent-usr-1', category: 'Entities (Customers/Tx)', title: 'Chioma Okonjo (USR-9921)', subtitle: 'Tier 3 · KYB Director · chioma.o@meridiancorp.ng', href: '/admin/users?id=USR-9921' },
-  { id: 'ent-tx-1', category: 'Entities (Customers/Tx)', title: 'TX-NGN-884210 (₦2,450,000.00)', subtitle: 'Status: PENDING_PROVIDER · Corridors: NGN ➔ USD', href: '/admin/transactions?q=TX-NGN-884210' },
-  { id: 'ent-sec-1', category: 'Entities (Customers/Tx)', title: 'MTN Nigeria Communications (MTNN)', subtitle: 'NGX:MTNN · ₦245.00 · Trading Open', href: '/admin/investments?ticker=MTNN' },
-];
-
-for (const section of [...ADMIN_NAV, ...CUSTOMER_NAV]) {
-  for (const entry of section.items) {
-    for (const link of entry.children ?? [entry]) {
-      if (!link.href || COMMAND_REGISTRY.some(item => item.href === link.href)) continue;
-      COMMAND_REGISTRY.push({
-        id: link.href, href: link.href, title: link.label,
-        subtitle: entry.children ? entry.label : section.label,
-        category: 'Desks & Workspaces',
-      });
-    }
-  }
-}
+const pages = [...ADMIN_NAV, ...DEV_NAV, ...INVESTMENT_NAV, ...CUSTOMER_NAV].flatMap(section =>
+  section.items.flatMap(item => (item.children ?? [item]).map(link => ({
+    href: link.href!, title: ['Clients', 'Analytics'].includes(link.label) ? `Portfolio ${link.label.toLowerCase()}` : link.label, group: item.children ? item.label : section.label,
+  }))));
+pages.push(
+  ...BILL_NAV[0].items.map(item => ({ href: item.href!, group: 'Bill payments',
+    title: item.label === 'Overview' ? 'Bill payments overview' : item.label === 'Billers' ? 'Billers' : `Bill ${item.label.toLowerCase()}` })),
+  { href: '/admin/transactions/stalled', title: 'Stalled payments', group: 'Transactions' },
+  { href: '/admin/profile', title: 'Staff profile', group: 'Administration' },
+);
+const COMMAND_REGISTRY = pages.map(({ href, title, group }) => ({
+  id: href, href, title: href.startsWith('/admin') ? title : `Client: ${title}`,
+  keywords: [title, group, href, aliases[href]].join(' ').toLowerCase(),
+}));
 
 export function CommandBarModal({
   isOpen,
@@ -63,6 +54,8 @@ export function CommandBarModal({
   onClose: () => void;
 }) {
   const router = useRouter();
+  const path = usePathname() || '';
+  const inInvestments = path.startsWith('/admin/investments');
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
 
@@ -79,32 +72,23 @@ export function CommandBarModal({
     dialog.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [selectedIndex, query]);
 
-  const filtered = COMMAND_REGISTRY.filter((cmd) => {
-    if (cmd.category === 'Entities (Customers/Tx)' && process.env.NEXT_PUBLIC_API_MOCK !== '1') return false;
-    const q = query.toLowerCase().trim();
-    if (!q) return true;
-    return (
-      cmd.title.toLowerCase().includes(q) ||
-      cmd.subtitle.toLowerCase().includes(q) ||
-      cmd.category.toLowerCase().includes(q)
-    );
-  });
+  const q = query.toLowerCase().trim();
+  const filtered = COMMAND_REGISTRY.filter(item => q
+    ? q.split(/\s+/).every(word => item.keywords.includes(word))
+    : isBillRoute(path) ? isBillRoute(item.href) : inInvestments ? item.href.startsWith('/admin/investments') : item.href.startsWith('/admin') && !item.href.startsWith('/admin/investments/'))
+    .sort((a, b) => Number(b.title.toLowerCase().startsWith(q)) - Number(a.title.toLowerCase().startsWith(q)));
 
-  const handleSelect = (item: CommandItem) => {
+  const handleSelect = (item: typeof COMMAND_REGISTRY[number]) => {
     onClose();
-    if (item.action) {
-      item.action();
-    } else if (item.href) {
-      router.push(item.href);
-    }
+    router.push(item.href);
   };
 
   return (
     <dialog ref={dialog} className="command-dialog" aria-label="Search" onCancel={onClose}
       onClick={event => { if (event.target === dialog.current) onClose(); }}>
       <div className="d-flex align-items-center gap-2 p-3 border-bottom">
-        <input type="text" className="form-control" placeholder="Search pages and actions"
-          role="combobox" aria-label="Search pages and actions" aria-expanded={isOpen}
+        <input type="text" className="form-control" placeholder="Search"
+          role="combobox" aria-label="Search" aria-expanded={isOpen}
           aria-controls="command-results" aria-activedescendant={filtered.length ? `result-${selectedIndex}` : undefined}
           value={query} onChange={event => { setQuery(event.target.value); setSelectedIndex(0); }}
           onKeyDown={event => {
@@ -123,7 +107,6 @@ export function CommandBarModal({
           <div role="option" id={`result-${index}`} key={item.id} aria-selected={selectedIndex === index}
             onClick={() => handleSelect(item)}>
             <strong>{item.title}</strong>
-            <small className="d-block text-muted">{item.subtitle}</small>
           </div>
         ))}
       </div>

@@ -74,6 +74,30 @@ export function Skeleton({ width }: { width?: string | number }) {
   return <div className="skeleton-line" style={width ? { width } : undefined} />;
 }
 
+export function MoreActions({ children }: { children: ReactNode }) {
+  const menu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const dismiss = (event: PointerEvent) => {
+      if (menu.current && !menu.current.contains(event.target as Node)) menu.current.open = false;
+    };
+    document.addEventListener('pointerdown', dismiss);
+    return () => document.removeEventListener('pointerdown', dismiss);
+  }, []);
+  return (
+    <details className="more-actions" ref={menu} onKeyDown={event => {
+      if (event.key === 'Escape') {
+        event.currentTarget.open = false;
+        event.currentTarget.querySelector('summary')?.focus();
+      }
+    }}>
+      <summary className="btn btn-outline-secondary" aria-label="More actions" title="More actions">
+        <i className="ti ti-dots fs-20" aria-hidden="true" />
+      </summary>
+      <div onClick={() => { if (menu.current) menu.current.open = false; }}>{children}</div>
+    </details>
+  );
+}
+
 export function PageHeader({
   title,
   subtitle,
@@ -159,11 +183,11 @@ export function DataTable<T>({
       <EmptyState
         icon={emptyIcon || 'ti-inbox'}
         title={emptyTitle || 'Nothing here yet'}
-        hint={emptyHint || 'New activity will appear automatically.'}
+        hint={emptyHint}
       />
     );
   return (
-    <div className="table-responsive">
+    <div className="table-responsive record-list">
       <table className="table table-hover table-centered mb-0 align-middle">
         <thead className="table-light">
           <tr>
@@ -266,6 +290,7 @@ export function OtpInput({
           className="form-control text-center fs-18 fw-bold"
           style={{ width: 46, height: 48 }}
           inputMode="numeric"
+          aria-label={`Digit ${i + 1} of ${length}`}
           autoComplete="one-time-code"
           maxLength={1}
           value={c}
@@ -375,7 +400,7 @@ export function PaginationControl({
   pageSizeOptions?: number[];
   itemLabel?: string;
 }) {
-  if (totalItems === 0) return null;
+  if (totalItems === 0 || (totalPages <= 1 && (!onPageSizeChange || totalItems <= Math.min(...pageSizeOptions)))) return null;
 
   const startItem = Math.min((currentPage - 1) * pageSize + 1, totalItems);
   const endItem = Math.min(currentPage * pageSize, totalItems);
@@ -401,16 +426,15 @@ export function PaginationControl({
 
   return (
     <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 px-3 py-3 border-top bg-light bg-opacity-25 fs-12">
-      <div className="d-flex align-items-center gap-3">
+      <div className="d-flex flex-wrap align-items-center gap-3">
         <span className="text-muted">
-          Showing <span className="fw-semibold text-dark">{startItem}</span> to{' '}
-          <span className="fw-semibold text-dark">{endItem}</span> of{' '}
-          <span className="fw-semibold text-dark">{totalItems}</span> {itemLabel}
+          {startItem}–{endItem} of {totalItems} {itemLabel}
         </span>
         {onPageSizeChange && (
           <div className="d-inline-flex align-items-center gap-1 text-muted">
-            <span>Per page:</span>
+            <span>Per page</span>
             <select
+              aria-label="Per page"
               className="form-select form-select-sm py-0 ps-2 pe-4 fs-11"
               style={{ width: 'auto', minWidth: 62 }}
               value={pageSize}
@@ -433,6 +457,7 @@ export function PaginationControl({
               type="button"
               className="page-link border rounded-2 px-2 py-1 d-flex align-items-center gap-1"
               onClick={() => onPageChange(currentPage - 1)}
+              aria-label="Previous page"
               disabled={currentPage <= 1}
               style={{ color: currentPage <= 1 ? '#94A3B8' : '#16B364' }}
             >
@@ -451,6 +476,7 @@ export function PaginationControl({
                   className={`page-link border rounded-2 px-2 py-1 ${
                     p === currentPage ? 'text-white fw-semibold' : 'text-dark'
                   }`}
+                  aria-current={p === currentPage ? 'page' : undefined}
                   style={
                     p === currentPage
                       ? { backgroundColor: '#16B364', borderColor: '#16B364' }
@@ -469,6 +495,7 @@ export function PaginationControl({
               type="button"
               className="page-link border rounded-2 px-2 py-1 d-flex align-items-center gap-1"
               onClick={() => onPageChange(currentPage + 1)}
+              aria-label="Next page"
               disabled={currentPage >= totalPages}
               style={{ color: currentPage >= totalPages ? '#94A3B8' : '#16B364' }}
             >

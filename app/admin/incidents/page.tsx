@@ -233,11 +233,11 @@ export default function IncidentsPage() {
   };
 
   return (
-    <div className="container-fluid pb-5">
+    <div className="workspace-page">
       {/* Title */}
       <div className="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
         <div>
-          <h4 className="fw-bold fs-20 text-dark m-0">Incident War Room</h4>
+          <h1 className="page-main-title">Incidents</h1>
         </div>
 
         <div className="d-flex align-items-center gap-2">
@@ -246,13 +246,13 @@ export default function IncidentsPage() {
             className="btn btn-danger btn-sm d-flex align-items-center gap-1"
             onClick={() => setDeclareOpen(true)}
           >
-            <i className="ti ti-plus" /> Declare Incident
+            <i className="ti ti-plus" /> New incident
           </button>
           <Link href="/admin/control-plane" className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
-            <i className="ti ti-flame" /> Kill Switch
+            <i className="ti ti-flame" /> Emergency controls
           </Link>
           <Link href="/admin/audit-logs" className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
-            <i className="ti ti-file-certificate" /> Audit Logs
+            <i className="ti ti-file-certificate" /> Audit log
           </Link>
         </div>
       </div>
@@ -266,7 +266,7 @@ export default function IncidentsPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'room' ? 'active text-danger' : 'text-muted'}`}
                 onClick={() => setActiveTab('room')}
               >
-                <i className="ti ti-flame me-1" /> Active War Room ({incidents.filter((i) => i.status !== 'RESOLVED').length})
+                Incidents ({incidents.filter((i) => i.status !== 'RESOLVED').length})
               </button>
             </li>
             <li className="nav-item">
@@ -274,7 +274,7 @@ export default function IncidentsPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'status_page' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setActiveTab('status_page')}
               >
-                <i className="ti ti-broadcast me-1" /> Public Status Page
+                Public status
               </button>
             </li>
           </ul>
@@ -332,7 +332,7 @@ export default function IncidentsPage() {
                           setStatusNote('');
                         }}
                       >
-                        Update Lifecycle
+                        Update status
                       </button>
                     </div>
                   </div>
@@ -370,15 +370,14 @@ export default function IncidentsPage() {
             <div className="d-flex flex-column gap-3">
               <div className="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
                 <div>
-                  <h6 className="fw-bold text-dark m-0">Live Platform Services</h6>
-                  <span className="text-muted fs-12">Publicly visible status for customer trust</span>
+                  <h6 className="fw-bold text-dark m-0">Services</h6>
                 </div>
                 <button
                   type="button"
                   className="btn btn-sm btn-primary fw-semibold px-3"
                   onClick={() => setAdvisoryOpen(true)}
                 >
-                  <i className="ti ti-broadcast me-1" /> Publish Status Advisory
+                  Publish update
                 </button>
               </div>
 
@@ -500,7 +499,7 @@ export default function IncidentsPage() {
                 Cancel
               </button>
               <button type="submit" className="btn btn-danger btn-sm">
-                Declare & Mobilize On-Call
+                Declare and alert team
               </button>
             </div>
           </form>
@@ -551,7 +550,7 @@ export default function IncidentsPage() {
                 Cancel
               </button>
               <button type="submit" className="btn btn-primary btn-sm">
-                Save & Update War Room
+                Save status
               </button>
             </div>
           </form>

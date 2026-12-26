@@ -65,8 +65,7 @@ export default function LoginPage() {
 
   return (
     <>
-      <h1>Welcome back</h1>
-      <p className="text-muted mb-4">Sign in to your Kobotap account.</p>
+      <h1 className="mb-4">Sign in</h1>
 
       {error ? (
         <div className="alert alert-danger d-flex align-items-center mb-3" role="alert">
@@ -85,7 +84,7 @@ export default function LoginPage() {
       <form method="post" onSubmit={onSubmit}>
         <div className="mb-3">
           <label htmlFor="userIdentifier" className="form-label">
-            Email or phone number
+            Email or phone
           </label>
           <div className="app-search">
             <input

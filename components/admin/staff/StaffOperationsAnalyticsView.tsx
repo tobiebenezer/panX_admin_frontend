@@ -65,8 +65,7 @@ export function StaffOperationsAnalyticsView() {
           <Card className="p-3 shadow-sm border-0 h-100">
             <div className="d-flex justify-content-between align-items-center mb-3">
               <div>
-                <h6 className="fw-bold mb-0 text-dark">Intraday Dual-Control Clearance Velocity</h6>
-                <span className="text-muted fs-12">4-eyes maker-checker signoffs cleared per hour across all operations desks</span>
+                <h6 className="fw-bold mb-0 text-dark">Approvals per hour</h6>
               </div>
               <span className="badge bg-success-subtle text-success px-2 py-1 fs-11">Active Shift</span>
             </div>
@@ -80,7 +79,6 @@ export function StaffOperationsAnalyticsView() {
           <Card className="p-3 shadow-sm border-0 h-100">
             <div className="mb-3">
               <h6 className="fw-bold mb-0 text-dark">Shift & Regional Desk Share</h6>
-              <span className="text-muted fs-12">Personnel volume distribution by trading hub</span>
             </div>
             <div style={{ height: 210 }}>
               <DoughnutChart labels={shiftLabels} values={shiftShares} colors={shiftColors} />
@@ -101,7 +99,6 @@ export function StaffOperationsAnalyticsView() {
           <Card className="p-3 shadow-sm border-0 h-100">
             <div className="mb-3">
               <h6 className="fw-bold mb-0 text-dark">Desk Dual-Control Volume (30d)</h6>
-              <span className="text-muted fs-12">Total maker-checker approvals processed by operational division</span>
             </div>
             <div style={{ height: 240 }}>
               <BarChart labels={deskLabels} data={deskVolumes} color="#16B364" />
@@ -113,7 +110,6 @@ export function StaffOperationsAnalyticsView() {
           <Card className="p-3 shadow-sm border-0 h-100">
             <div className="mb-3">
               <h6 className="fw-bold mb-0 text-dark">Operational SLA & Response Performance</h6>
-              <span className="text-muted fs-12">Turnaround latency and dual-control signoff adherence</span>
             </div>
             <div className="table-responsive">
               <table className="table table-hover align-middle mb-0 fs-12">

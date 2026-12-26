@@ -28,7 +28,6 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
       <aside className="access-art">
         <div className="access-copy">
           <h2>Move money <span>across Africa</span></h2>
-          <p>Exchange crypto for local currency and send payouts to bank accounts or mobile wallets.</p>
         </div>
         <svg viewBox="0 0 800 800" aria-hidden="true">
           <circle cx="400" cy="400" r="364" fill="none" stroke="#beffdc" strokeOpacity=".2" />

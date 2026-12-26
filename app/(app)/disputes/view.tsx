@@ -102,7 +102,7 @@ export default function DisputesView() {
               Cancel
             </button>
             <button type="submit" form="disputeForm" className="btn btn-primary btn-sm" disabled={busy}>
-              <i className="ti ti-send me-1" /> Submit dispute
+              Submit dispute
             </button>
           </>
         }

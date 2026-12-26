@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { fmtMoney, fmtNum } from '@/lib/format';
 import { useToast } from '@/components/Toast';
-import { api } from '@/lib/api';
 import { InternalNotesDrawer } from '@/components/admin/InternalNotesDrawer';
 import { ProfitAnalyticsView } from '@/components/admin/finance/ProfitAnalyticsView';
 
@@ -44,7 +43,7 @@ export default function FinanceTreasuryPage() {
   const [sourceAccount, setSourceAccount] = useState('First City Monument Bank (Operational)');
   const [sweepDestination, setSweepDestination] = useState('Access Bank Plc (Segregated Trust)');
   const [glReason, setGlReason] = useState('Reconciliation of micro-interest accrual');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [adjustments, setAdjustments] = useState<Record<string, string>>({});
 
   // Month-end close checklist states
   const [checklist, setChecklist] = useState([
@@ -60,41 +59,36 @@ export default function FinanceTreasuryPage() {
 
   const handleOpenAction = (acc: BankAccountBalance, type: 'topup' | 'sweep' | 'gl_adjust') => {
     setActionModal({ isOpen: true, type, account: acc });
-    if (acc.currency === 'USD') {
-      setTopupAmount('250000');
-    } else {
-      setTopupAmount('50000000');
-    }
+    const other = accounts.find(a => a.currency === acc.currency && a.id !== acc.id);
+    setSourceAccount(other?.institution || '');
+    setSweepDestination(other?.institution || '');
+    setTopupAmount('');
+    setGlReason(adjustments[acc.id] || '');
   };
 
-  const handleExecuteModalAction = async () => {
+  const handleExecuteModalAction = () => {
     if (!actionModal.account) return;
-    setIsSubmitting(true);
     const acc = actionModal.account;
-
-    try {
-      if (actionModal.type === 'sweep') {
-        await api.post('/admin/sweeps/run', {
-          destination: sweepDestination,
-          amount: parseFloat(topupAmount) || 0,
-          currency: acc.currency,
-        });
-        toast('success', `Inter-account sweep executed to ${sweepDestination}.`);
-      } else if (actionModal.type === 'topup') {
-        const added = parseFloat(topupAmount) || 0;
-        setAccounts((prev) =>
-          prev.map((a) => (a.id === acc.id ? { ...a, balance: a.balance + added, runwayDays: (a.runwayDays || 0) + 7 } : a))
-        );
-        toast('success', `Wire top-up order created: ${fmtMoney(added, acc.currency)} dispatched to ${acc.institution}.`);
-      } else if (actionModal.type === 'gl_adjust') {
-        toast('success', `GL adjustment posted for ${acc.institution}. Journal balanced.`);
+    if (actionModal.type === 'gl_adjust') {
+      if (!glReason.trim()) return;
+      setAdjustments(prev => ({ ...prev, [acc.id]: glReason.trim() }));
+      toast('success', 'Draft saved for this session.');
+    } else {
+      const topup = actionModal.type === 'topup';
+      const other = accounts.find(a => a.institution === (topup ? sourceAccount : sweepDestination));
+      const amount = Number(topupAmount);
+      if (!other || other.id === acc.id || other.currency !== acc.currency ||
+          !/^\d+(\.\d{1,2})?$/.test(topupAmount) || amount <= 0 || amount > (topup ? other : acc).balance) {
+        toast('error', 'Enter a valid amount within the available balance.');
+        return;
       }
-      setActionModal({ isOpen: false, type: 'topup', account: null });
-    } catch (err: any) {
-      toast('error', err?.payload?.error || err?.message || 'Action failed');
-    } finally {
-      setIsSubmitting(false);
+      const delta = topup ? amount : -amount;
+      setAccounts(prev => prev.map(a => ({
+        ...a, balance: a.balance + (a.id === acc.id ? delta : a.id === other.id ? -delta : 0),
+      })));
+      toast('success', `Simulated ${fmtMoney(amount, acc.currency)} transfer.`);
     }
+    setActionModal({ isOpen: false, type: 'topup', account: null });
   };
 
   const toggleChecklistItem = (id: string) => {
@@ -108,12 +102,12 @@ export default function FinanceTreasuryPage() {
       {/* Title */}
       <div className="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
         <div>
-          <h1 className="page-main-title">Treasury and finance</h1>
+          <h1 className="page-main-title">Treasury simulator</h1>
         </div>
 
         <div className="d-flex align-items-center gap-2">
           <Link href="/admin/pricing" className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
-            <i className="ti ti-arrows-exchange" /> Corridors & Rates
+            <i className="ti ti-arrows-exchange" /> Exchange rates
           </Link>
           <Link href="/admin/approvals" className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
             <i className="ti ti-checklist" /> Approvals
@@ -121,10 +115,10 @@ export default function FinanceTreasuryPage() {
         </div>
       </div>
 
-      <dl className="desk-summary">
-        <div><dt>Customer funds</dt><dd>₦4.21B <small>/ $5.41M</small></dd></div>
-        <div><dt>Working capital</dt><dd>₦840M</dd></div>
-        <div><dt>Flutterwave runway</dt><dd>6.8 days</dd></div>
+      <dl className="desk-summary treasury-summary">
+        {['NGN', 'USD'].map(currency => (
+          <div key={currency}><dt>{currency} balance</dt><dd>{fmtMoney(accounts.reduce((sum, a) => a.currency === currency ? sum + a.balance : sum, 0), currency)}</dd></div>
+        ))}
         <div><dt>Month-end signoffs</dt><dd>{checklist.filter(c => c.done).length} / {checklist.length}</dd></div>
       </dl>
 
@@ -216,7 +210,7 @@ export default function FinanceTreasuryPage() {
                               title="Initiate wire top-up order"
                               onClick={() => handleOpenAction(acc, 'topup')}
                             >
-                              <i className="ti ti-plus me-1" /> Top-Up Wire
+                              Top-Up Wire
                             </button>
                           ) : (
                             <button
@@ -225,7 +219,7 @@ export default function FinanceTreasuryPage() {
                               title="Sweep excess liquidity"
                               onClick={() => handleOpenAction(acc, 'sweep')}
                             >
-                              <i className="ti ti-arrows-right me-1" /> Sweep
+                              Sweep
                             </button>
                           )}
                           <button
@@ -260,7 +254,7 @@ export default function FinanceTreasuryPage() {
           {activeTab === 'close_checklist' && (
             <div className="d-flex flex-column gap-3">
               <div className="alert alert-secondary py-2 px-3 fs-13 mb-2 rounded border-0 bg-light">
-                <strong>Month-End Institutional Runbook:</strong> Complete reconciliations and sweeps before monthly financial reports are sealed.
+                <strong>Month-end:</strong> Reconcile and sweep before closing.
               </div>
 
               {checklist.map((item) => (
@@ -331,9 +325,6 @@ export default function FinanceTreasuryPage() {
 
                 {actionModal.type === 'topup' && (
                   <div>
-                    <p className="text-muted fs-13 mb-3">
-                      Dispatch an interbank wire to replenish this gateway buffer and extend operational runway.
-                    </p>
                     <div className="mb-3">
                       <label className="form-label fs-12 fw-medium text-dark">Funding Source Account</label>
                       <select
@@ -341,8 +332,8 @@ export default function FinanceTreasuryPage() {
                         value={sourceAccount}
                         onChange={(e) => setSourceAccount(e.target.value)}
                       >
-                        <option value="First City Monument Bank (Operational)">First City Monument Bank (Operational NGN)</option>
-                        <option value="Anchor Banking / JP Morgan (USD Client Float)">Anchor Banking / JP Morgan (USD)</option>
+                        {accounts.filter(a => a.id !== actionModal.account?.id && a.currency === actionModal.account?.currency)
+                          .map(a => <option key={a.id}>{a.institution}</option>)}
                       </select>
                     </div>
                     <div className="mb-3">
@@ -359,9 +350,9 @@ export default function FinanceTreasuryPage() {
 
                 {actionModal.type === 'sweep' && (
                   <div>
-                    <p className="text-muted fs-13 mb-3">
-                      Sweep accrued exchange margins or rebalance customer settlement balances into target vault.
-                    </p>
+                    <label className="form-label">Amount ({actionModal.account.currency})
+                      <input type="number" className="form-control" value={topupAmount} onChange={e => setTopupAmount(e.target.value)} />
+                    </label>
                     <div className="mb-3">
                       <label className="form-label fs-12 fw-medium text-dark">Target Destination Account</label>
                       <select
@@ -369,8 +360,8 @@ export default function FinanceTreasuryPage() {
                         value={sweepDestination}
                         onChange={(e) => setSweepDestination(e.target.value)}
                       >
-                        <option value="Access Bank Plc (Segregated Trust)">Access Bank Plc (Segregated Trust)</option>
-                        <option value="First City Monument Bank (Operational)">First City Monument Bank (Operational)</option>
+                        {accounts.filter(a => a.id !== actionModal.account?.id && a.currency === actionModal.account?.currency)
+                          .map(a => <option key={a.id}>{a.institution}</option>)}
                       </select>
                     </div>
                   </div>
@@ -378,9 +369,6 @@ export default function FinanceTreasuryPage() {
 
                 {actionModal.type === 'gl_adjust' && (
                   <div>
-                    <p className="text-muted fs-13 mb-3">
-                      Record a documented balancing adjustment between physical bank statement and sub-ledger.
-                    </p>
                     <div className="mb-3">
                       <label className="form-label fs-12 fw-medium text-dark">Adjustment Rationale</label>
                       <input
@@ -404,11 +392,11 @@ export default function FinanceTreasuryPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={isSubmitting}
+                  disabled={actionModal.type === 'gl_adjust' ? !glReason.trim() : !topupAmount}
                   className="btn btn-sm btn-primary"
                   onClick={handleExecuteModalAction}
                 >
-                  {isSubmitting ? 'Processing...' : 'Confirm & Execute'}
+                  {actionModal.type === 'gl_adjust' ? 'Save draft' : 'Simulate transfer'}
                 </button>
               </div>
             </div>

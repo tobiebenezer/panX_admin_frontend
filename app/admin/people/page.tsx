@@ -103,11 +103,11 @@ export default function PeopleOnCallPage() {
   };
 
   return (
-    <div className="container-fluid pb-5">
+    <div className="workspace-page">
       {/* Title */}
       <div className="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
         <div>
-          <h4 className="fw-bold fs-20 text-dark m-0">People & Access</h4>
+          <h1 className="page-main-title">On-call staff</h1>
         </div>
 
         <div className="d-flex align-items-center gap-2">
@@ -117,7 +117,7 @@ export default function PeopleOnCallPage() {
               className="btn btn-primary btn-sm d-flex align-items-center gap-1"
               onClick={() => setHandoverModalOpen(true)}
             >
-              <i className="ti ti-arrows-transfer-up" /> Handover On-Call
+              <i className="ti ti-arrows-transfer-up" /> Hand over duty
             </button>
           )}
           <Link href="/admin/staff" className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
@@ -138,7 +138,7 @@ export default function PeopleOnCallPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'directory' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setActiveTab('directory')}
               >
-                <i className="ti ti-users me-1" /> Staff Directory ({staff.length})
+                Staff ({staff.length})
               </button>
             </li>
             <li className="nav-item">
@@ -146,7 +146,7 @@ export default function PeopleOnCallPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'on_call' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setActiveTab('on_call')}
               >
-                <i className="ti ti-phone-call me-1" /> On-Call Duty ({staff.filter((s) => s.isOnCall).length} Active)
+                On-Call Duty ({staff.filter((s) => s.isOnCall).length} Active)
               </button>
             </li>
           </ul>
@@ -219,7 +219,8 @@ export default function PeopleOnCallPage() {
                           <button
                             type="button"
                             className="btn btn-sm btn-outline-secondary py-1 px-2 fs-12"
-                            onClick={() => setNotesTarget({ id: s.id, title: s.name })}
+                          aria-label={`Notes for ${s.name}`}
+                          onClick={() => setNotesTarget({ id: s.id, title: s.name })}
                           >
                             <i className="ti ti-notes" />
                           </button>

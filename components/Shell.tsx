@@ -9,7 +9,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { api, listOf } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
-import { CUSTOMER_NAV, ADMIN_NAV, NavSection } from '@/lib/nav';
+import { CUSTOMER_NAV, ADMIN_NAV, DEV_NAV, BILL_NAV, isBillRoute, isDevRoute, investmentGroup, INVESTMENT_SIDEBAR, NavSection } from '@/lib/nav';
 import { displayName, useUser, UserProvider, PaeUser } from '@/lib/auth';
 import { AvatarInitials } from '@/components/ui';
 import { CommandBarModal } from '@/components/admin/CommandBarModal';
@@ -66,31 +66,21 @@ function Sidebar({
 }) {
   const current = pathname.length > 1 ? pathname.replace(/\/+$/, '') : '/';
 
-  // Track expanded submenu IDs
-  const [expanded, setExpanded] = useState<Record<string, boolean>>(() => {
-    const init: Record<string, boolean> = {};
-    sections.forEach((sec) => {
-      sec.items.forEach((item) => {
-        if (item.children && item.id) {
-          const isChildActive = item.children.some((c) => {
-            const cHref = c.href.length > 1 ? c.href.replace(/\/+$/, '') : c.href;
-            return current === cHref || current.startsWith(cHref + '/');
-          });
-          if (isChildActive) init[item.id] = true;
-        }
-      });
-    });
-    return init;
-  });
-
-  const toggleSubmenu = (id: string) => {
-    setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
+  const dev = sections === DEV_NAV;
+  const investing = sections === INVESTMENT_SIDEBAR;
+  const router = useRouter();
+  const bills = sections === BILL_NAV;
+  const home = dev ? '/admin/observability' : investing ? '/admin/investments' : bills ? '/admin/bills' : '/admin';
+  const [expanded, setExpanded] = useState<string>();
+  useEffect(() => {
+    setExpanded(sections.flatMap(group => group.items).find(item =>
+      item.children?.some(child => current === child.href || current.startsWith(child.href + '/')))?.id);
+  }, [current, sections]);
 
   return (
     <aside className="sidenav-menu" id="workspace-sidebar">
       <div className="logo-box">
-        <Brand home={sections === ADMIN_NAV ? '/admin' : '/'} compact={compact} />
+        <Brand home={sections === CUSTOMER_NAV ? '/' : home} compact={compact} />
         <button type="button" className="btn btn-icon btn-light d-lg-none ms-auto"
           aria-label="Close sidebar" onClick={onCloseMobile}>
           <i className="ti ti-x fs-20" aria-hidden="true" />
@@ -98,9 +88,25 @@ function Sidebar({
       </div>
 
       <div className="scrollbar" data-simplebar>
+        {sections !== CUSTOMER_NAV && (
+          <nav className="workspace-picker" aria-label="Workspaces">
+            <i aria-hidden="true" className={`ti ${dev ? 'ti-terminal-2' : investing ? 'ti-chart-candle' : bills ? 'ti-receipt' : 'ti-briefcase'}`} />
+            <select aria-label="Workspace" value={home} onChange={event => {
+              onCloseMobile();
+              router.push(event.target.value);
+            }}>
+              <option value="/admin">Backoffice</option>
+              <option value="/admin/bills">Bill Payments</option>
+              <option value="/admin/investments">Investments</option>
+              <option value="/admin/observability">Dev Console</option>
+            </select>
+            <i aria-hidden="true" className="ti ti-selector" />
+          </nav>
+        )}
         <ul className="side-nav">
           {sections.map((sec, secIdx) => (
             <Fragment key={sec.label || secIdx}>
+              {secIdx > 0 && <li className="nav-divider" aria-hidden="true" />}
               {!compact && sec.label && <li className="side-nav-title">{sec.label}</li>}
               {sec.items.map((it, itIdx) => {
                 if (it.children && it.children.length > 0) {
@@ -109,7 +115,7 @@ function Sidebar({
                     const cHref = c.href.length > 1 ? c.href.replace(/\/+$/, '') : c.href;
                     return current === cHref || current.startsWith(cHref + '/');
                   });
-                  const isOpen = !compact && (expanded[itemId] ?? isAnyChildActive);
+                  const isOpen = !compact && expanded === itemId;
 
                   return (
                     <li key={itemId} className={`side-nav-item ${isOpen ? 'menuopen' : ''}`}>
@@ -121,9 +127,8 @@ function Sidebar({
                         title={compact ? it.label : undefined}
                         aria-label={it.label}
                         onClick={() => {
-                          if (!compact) return toggleSubmenu(itemId);
-                          onExpand();
-                          setExpanded(prev => ({ ...prev, [itemId]: true }));
+                          if (compact) onExpand();
+                          setExpanded(isOpen ? undefined : itemId);
                         }}
                         aria-expanded={isOpen}
                       >
@@ -146,6 +151,7 @@ function Sidebar({
                               <li key={sub.href} className="side-nav-item">
                                 <Link
                                   href={sub.href}
+                                  aria-current={isSubActive ? 'page' : undefined}
                                   className={`side-nav-link ${isSubActive ? 'active' : ''}`}
                                   onClick={onCloseMobile}
                                 >
@@ -168,12 +174,13 @@ function Sidebar({
                 // Direct menu link
                 const href = it.href || '#';
                 const baseHref = href.length > 1 ? href.replace(/\/+$/, '') : href;
-                const active = href === '/admin' ? current === '/admin' : current === baseHref || current.startsWith(baseHref + '/');
+                const active = investing ? investmentGroup(current)?.label === it.label : bills || href === '/admin' ? current === baseHref : current === baseHref || current.startsWith(baseHref + '/');
 
                 return (
                   <li key={it.href || it.label} className="side-nav-item">
                     <Link
                       href={href}
+                      aria-current={active ? 'page' : undefined}
                       title={compact ? it.label : undefined}
                       aria-label={it.label}
                       className={`side-nav-link ${active ? 'active' : ''}`}
@@ -218,9 +225,9 @@ function Notifications({
     api
       .get<any>('/notifications?limit=8')
       .then((data) => {
-        const arr: Notif[] = listOf<Notif>(data);
+        const arr: Notif[] = listOf<Notif>(data, 'notifications', 'items');
         setItems(arr);
-        setUnreadCount(arr.filter((n) => !n.read_at).length);
+        setUnreadCount(data.unread_count ?? arr.filter((n) => !n.read_at).length);
       })
       .catch(() => {
         setItems([]);
@@ -232,7 +239,11 @@ function Notifications({
   useEffect(() => {
     fetchNotifs();
     const interval = setInterval(fetchNotifs, 45_000);
-    return () => clearInterval(interval);
+    window.addEventListener('notifications-changed', fetchNotifs);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('notifications-changed', fetchNotifs);
+    };
   }, [fetchNotifs]);
 
   useEffect(() => {
@@ -257,7 +268,7 @@ function Notifications({
 
   const markOneRead = async (id: string) => {
     try {
-      await api.post(`/notifications/${id}/read`);
+      await api.patch(`/notifications/${encodeURIComponent(id)}/read`, { read: true });
       setItems((prev) =>
         prev.map((n) => (n.id === id ? { ...n, read_at: new Date().toISOString() } : n))
       );
@@ -266,12 +277,12 @@ function Notifications({
   };
 
   return (
-    <div className="dropdown position-relative" ref={dropRef}>
+    <div className="dropdown position-relative notices" ref={dropRef}>
       <button
         type="button"
         className="topbar-link btn btn-link px-2 text-reset position-relative"
         onClick={onToggle}
-        aria-label="Notifications"
+        aria-label="Notifications" aria-expanded={open}
       >
         <i className="ti ti-bell fs-22" />
         {unreadCount > 0 && (
@@ -301,7 +312,7 @@ function Notifications({
                 className="btn btn-link btn-sm p-0 fs-12 text-primary text-decoration-none"
                 onClick={markAllRead}
               >
-                Mark all as read
+                Mark all read
               </button>
             )}
           </div>
@@ -312,21 +323,21 @@ function Notifications({
             ) : items.length === 0 ? (
               <div className="text-center py-4 text-muted">
                 <i className="ti ti-bell-off fs-24 d-block mb-1" />
-                <span className="fs-13">No notifications right now</span>
+                <span className="fs-13">No notifications</span>
               </div>
             ) : (
               items.map((n) => {
                 const icon = NOTIF_ICONS[n.type || ''] || 'ti-bell';
                 const isUnread = !n.read_at;
                 return (
-                  <div
+                  <button type="button"
                     key={n.id}
-                    className={`p-3 border-bottom d-flex align-items-start gap-3 text-reset text-decoration-none cursor-pointer ${
+                    className={`w-100 text-start bg-transparent border-0 p-3 border-bottom d-flex align-items-start gap-3 text-reset text-decoration-none ${
                       isUnread ? 'bg-primary-subtle bg-opacity-25' : ''
                     }`}
                     style={{ cursor: 'pointer' }}
-                    onClick={() => {
-                      if (isUnread) markOneRead(n.id);
+                    onClick={async () => {
+                      if (isUnread) await markOneRead(n.id);
                       onClose();
                       router.push('/notifications');
                     }}
@@ -351,7 +362,7 @@ function Notifications({
                         {n.preview || n.body || ''}
                       </p>
                     </div>
-                  </div>
+                  </button>
                 );
               })
             )}
@@ -399,6 +410,7 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
   const [menuOpen, setMenuOpen] = useState(false);
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
   const [commandBarOpen, setCommandBarOpen] = useState(false);
+  const roleMenuRef = useRef<HTMLDivElement | null>(null);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
 
   /* Restore persisted UI prefs */
@@ -415,6 +427,7 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
   /* Listen to clicks outside user dropdown */
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
+      if (!roleMenuRef.current?.contains(e.target as Node)) setRoleMenuOpen(false);
       if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
         setMenuOpen(false);
       }
@@ -502,7 +515,8 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
 
   if (!ready) return <Splash />;
 
-  const sections = kind === 'admin' ? ADMIN_NAV : CUSTOMER_NAV;
+  const sections = kind === 'customer' ? CUSTOMER_NAV : isDevRoute(pathname || '') ? DEV_NAV :
+    isBillRoute(pathname || '') ? BILL_NAV : investmentGroup(pathname || '') ? INVESTMENT_SIDEBAR : ADMIN_NAV;
   const name = displayName(user as PaeUser | null);
   const email = (user && (user.email || user.phone_number)) || '';
 
@@ -577,22 +591,22 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
 
             <div className="d-flex align-items-center gap-2">
               {/* Role Switcher for Least Privilege Preview */}
-              {kind === 'admin' && (
-                <div className="dropdown position-relative d-none d-md-block">
+              {kind === 'admin' && process.env.NEXT_PUBLIC_API_MOCK === '1' && (
+                <div className="dropdown position-relative d-none d-md-block" ref={roleMenuRef}>
                   <button
                     className="btn btn-sm btn-light border dropdown-toggle d-flex align-items-center gap-1 rounded-pill px-3 py-1 fs-12 text-secondary"
                     type="button"
-                    onClick={() => setRoleMenuOpen(!roleMenuOpen)}
+                    aria-expanded={roleMenuOpen} onClick={() => setRoleMenuOpen(!roleMenuOpen)}
                   >
                     <i className="ti ti-user-shield text-muted" />
-                    <span>Role: {activeRole}</span>
+                    <span>{activeRole}</span>
                   </button>
                   {roleMenuOpen && (
                     <div
                       className="dropdown-menu dropdown-menu-end show shadow-sm fs-12 py-1 border"
                       style={{ position: 'absolute', zIndex: 1050, minWidth: 180 }}
                     >
-                      <h6 className="dropdown-header text-uppercase fs-11 py-1 text-muted">Simulate Role</h6>
+                      <h6 className="dropdown-header text-uppercase fs-11 py-1 text-muted">Preview role</h6>
                       {['superadmin', 'operations', 'compliance', 'finance', 'engineering', 'leadership'].map((r) => (
                         <button
                           key={r}
@@ -646,9 +660,6 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
                   />
                   <div className="d-none d-lg-block text-start">
                     <span className="d-block fw-semibold fs-14">{name}</span>
-                    <span className="d-block text-muted fs-12">
-                      {kind === 'admin' ? (user?.department as string || 'Operations Desk') : 'Customer'}
-                    </span>
                   </div>
                   <i className="ti ti-chevron-down fs-12 d-none d-lg-block text-muted ms-1" />
                 </button>
@@ -675,7 +686,7 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
                       onClick={() => setMenuOpen(false)}
                     >
                       <i className="ti ti-user-circle fs-16" />
-                      <span>{kind === 'admin' ? 'My Staff Profile' : 'My Profile'}</span>
+                      <span>{kind === 'admin' ? 'Staff profile' : 'Profile'}</span>
                     </Link>
 
                     <Link
@@ -684,7 +695,7 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
                       onClick={() => setMenuOpen(false)}
                     >
                       <i className="ti ti-dashboard fs-16" />
-                      <span>Command Centre</span>
+                      <span>Overview</span>
                     </Link>
 
                     <Link
@@ -693,7 +704,7 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
                       onClick={() => setMenuOpen(false)}
                     >
                       <i className="ti ti-checklist fs-16" />
-                      <span>Pending Approvals</span>
+                      <span>Approvals</span>
                     </Link>
 
                     <Link
@@ -702,7 +713,7 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
                       onClick={() => setMenuOpen(false)}
                     >
                       <i className="ti ti-file-certificate fs-16" />
-                      <span>Audit Logs</span>
+                      <span>Audit log</span>
                     </Link>
 
                     <div className="dropdown-divider my-1" />
@@ -716,7 +727,7 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
                       }}
                     >
                       <i className="ti ti-logout fs-16" />
-                      <span>Sign Out</span>
+                      <span>Sign out</span>
                     </a>
                   </div>
                 )}
@@ -729,23 +740,6 @@ function ShellInner({ kind, children }: { kind: 'customer' | 'admin'; children: 
         {/* Main Content Area */}
         <div className="content-page">
           <div className="container-fluid py-3">{children}</div>
-
-          <footer className="footer">
-            <div className="container-fluid">
-              <div className="row align-items-center">
-                <div className="col-md-6 text-center text-md-start">
-                  © {new Date().getFullYear()} <span className="fw-semibold">Kobotap</span>
-                </div>
-                <div className="col-md-6">
-                  <div className="d-none d-md-flex justify-content-end gap-3">
-                    <span className="text-muted fs-12">Secured with ISO 27001 Dual-Control</span>
-                    <Link href="/admin/legal" className="link-reset text-muted fs-12">Regulatory register</Link>
-                    <Link href="/admin/incidents" className="link-reset text-muted fs-12">Status page</Link>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </footer>
         </div>
       </div>
 

@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import Link from 'next/link';
 import { api, listOf } from '@/lib/api';
 import { PageHeader, DataTable, Modal, StatusPill } from '@/components/ui';
 import { fmtMoney, fmtNum } from '@/lib/format';
@@ -10,7 +9,8 @@ import { INITIAL_SECURITIES, SecurityCatalogItem } from '@/lib/investmentConsole
 
 export default function SecuritiesCataloguePage() {
   const { toast } = useToast();
-  const [securities, setSecurities] = useState<SecurityCatalogItem[]>(INITIAL_SECURITIES);
+  const preview = process.env.NEXT_PUBLIC_API_MOCK === '1';
+  const [securities, setSecurities] = useState<SecurityCatalogItem[]>(preview ? INITIAL_SECURITIES : []);
   const [search, setSearch] = useState('');
   const [marketFilter, setMarketFilter] = useState<'ALL' | 'NGX' | 'US'>('ALL');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'EQUITY' | 'ETF' | 'BOND'>('ALL');
@@ -18,22 +18,21 @@ export default function SecuritiesCataloguePage() {
 
   const loadSecurities = useCallback(() => {
     api
-      .get('/admin/investments/securities')
-      .catch(() => api.get('/invest/assets'))
+      .get('/admin/investments/securities?active=false')
       .then((res: any) => {
-        const raw = listOf(res, 'securities', 'assets', 'items');
+        const raw = listOf(res, 'data', 'securities', 'assets', 'items');
         if (raw.length > 0) {
           setSecurities(
             raw.map((s: any) => ({
               ticker: s.symbol || s.ticker || 'UNKNOWN',
               name: s.name || s.symbol,
-              market: s.currency_code === 'NGN' ? 'NGX' : 'US',
-              currency: (s.currency_code || 'NGN') as 'NGN' | 'USD',
-              assetType: (s.asset_class?.toUpperCase() || 'EQUITY') as 'EQUITY' | 'ETF' | 'BOND',
+              market: s.exchange === 'NGX' || s.currency_code === 'NGN' ? 'NGX' : 'US',
+              currency: (s.currency_code || (s.exchange === 'NGX' ? 'NGN' : 'USD')) as 'NGN' | 'USD',
+              assetType: ((s.asset_type || s.asset_class)?.toUpperCase() || 'EQUITY') as 'EQUITY' | 'ETF' | 'BOND',
               enabled: s.is_active !== undefined ? s.is_active : true,
               delayedPrice: false,
-              lastPrice: Number(s.current_price || s.last_price || 100),
-              lastConfirmedByBroker: 'Live Market Feed',
+              lastPrice: Number(s.current_price ?? s.last_price ?? NaN),
+              lastConfirmedByBroker: '',
             }))
           );
         } else {
@@ -80,16 +79,16 @@ export default function SecuritiesCataloguePage() {
     const target = securities.find((s) => s.ticker === ticker);
     if (!target) return;
     const nextState = !target.enabled;
+    if (!window.confirm(`${preview ? 'Simulate: ' : ''}${nextState ? 'Enable' : 'Halt'} trading in ${ticker} for all clients?`)) return;
+    if (preview) {
+      setSecurities(prev => prev.map(s => s.ticker === ticker ? { ...s, enabled: nextState } : s));
+      return;
+    }
 
     api
       .patch(`/admin/market-controls/securities/${encodeURIComponent(ticker)}`, {
         is_active: nextState,
       })
-      .catch(() =>
-        api.post(`/admin/market-controls/securities/${encodeURIComponent(ticker)}/toggle`, {
-          is_active: nextState,
-        })
-      )
       .then(() => {
         setSecurities((prev) =>
           prev.map((s) => (s.ticker === ticker ? { ...s, enabled: nextState } : s))
@@ -99,20 +98,7 @@ export default function SecuritiesCataloguePage() {
           `${ticker} trading availability ${nextState ? 'ENABLED' : 'DISABLED'} for all clients.`
         );
       })
-      .catch((err: any) => {
-        const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
-        if (allowMock) {
-          setSecurities((prev) =>
-            prev.map((s) => (s.ticker === ticker ? { ...s, enabled: nextState } : s))
-          );
-          toast(
-            nextState ? 'success' : 'warning',
-            `${ticker} trading availability ${nextState ? 'ENABLED' : 'DISABLED'} for all clients.`
-          );
-        } else {
-          toast('error', err?.payload?.error || err?.message || 'Failed to toggle instrument availability');
-        }
-      });
+      .catch((err: any) => toast('error', err?.message || 'Could not change trading status'));
   };
 
   const handleToggleDelay = (ticker: string) => {
@@ -156,57 +142,19 @@ export default function SecuritiesCataloguePage() {
   return (
     <div>
       <PageHeader
-        title="Securities Catalogue"
-        badge={<span className="badge bg-primary-subtle text-primary border border-primary-subtle">Instrument Master Desk</span>}
-        actions={
+        title="Securities"
+        actions={preview &&
           <div className="d-flex align-items-center gap-2">
-            <Link href="/admin/investments/console" className="btn btn-outline-secondary btn-sm">
-              <i className="ti ti-arrow-left me-1" /> Console Overview
-            </Link>
             <button
               type="button"
               className="btn btn-primary btn-sm"
               onClick={() => setAddModalOpen(true)}
             >
-              <i className="ti ti-plus me-1" /> Add Security
+              Simulate listing
             </button>
           </div>
         }
       />
-
-      {/* Summary KPI Cards */}
-      <div className="row g-3 mb-4">
-        <div className="col-12 col-md-3">
-          <div className="card border-0 shadow-sm p-3">
-            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Total Instruments</div>
-            <div className="fs-22 fw-bold text-dark">{securities.length}</div>
-            <div className="fs-12 text-muted mt-1">
-              {securities.filter((s) => s.market === 'NGX').length} NGX · {securities.filter((s) => s.market === 'US').length} US Equities
-            </div>
-          </div>
-        </div>
-        <div className="col-12 col-md-3">
-          <div className="card border-0 shadow-sm p-3">
-            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Active for Trading</div>
-            <div className="fs-22 fw-bold text-success">{securities.filter((s) => s.enabled).length}</div>
-            <div className="fs-12 text-muted mt-1">Live STP routing enabled</div>
-          </div>
-        </div>
-        <div className="col-12 col-md-3">
-          <div className="card border-0 shadow-sm p-3">
-            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Halted / Disabled</div>
-            <div className="fs-22 fw-bold text-danger">{securities.filter((s) => !s.enabled).length}</div>
-            <div className="fs-12 text-muted mt-1">Trading disabled by desk</div>
-          </div>
-        </div>
-        <div className="col-12 col-md-3">
-          <div className="card border-0 shadow-sm p-3">
-            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Pricing Feed Status</div>
-            <div className="fs-22 fw-bold text-info">{securities.filter((s) => !s.delayedPrice).length} Real-Time</div>
-            <div className="fs-12 text-muted mt-1">{securities.filter((s) => s.delayedPrice).length} delayed 15m</div>
-          </div>
-        </div>
-      </div>
 
       {/* Filter and Search Bar */}
       <div className="card border-0 shadow-sm mb-4">
@@ -243,7 +191,7 @@ export default function SecuritiesCataloguePage() {
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value as any)}
               >
-                <option value="ALL">All Asset Types</option>
+                <option value="ALL">All Types</option>
                 <option value="EQUITY">Equities</option>
                 <option value="ETF">ETFs</option>
                 <option value="BOND">Bonds / Fixed Income</option>
@@ -257,7 +205,7 @@ export default function SecuritiesCataloguePage() {
               >
                 <option value="ALL">All Statuses</option>
                 <option value="ENABLED">Enabled Only</option>
-                <option value="DISABLED">Halted / Disabled</option>
+                <option value="DISABLED">Halted or disabled</option>
               </select>
             </div>
             <div className="col-6 col-md-2 text-end">
@@ -272,68 +220,66 @@ export default function SecuritiesCataloguePage() {
       {/* Master Securities Table (Single Responsibility) */}
       <div className="card border-0 shadow-sm">
         <div className="table-responsive">
-          <table className="table table-hover align-middle mb-0 fs-13">
+          <table className="table stack-table table-hover align-middle mb-0 fs-13">
             <thead className="table-light text-muted text-uppercase fs-11">
               <tr>
-                <th className="ps-4">Ticker &amp; Instrument</th>
+                <th className="ps-4">Security</th>
                 <th>Market</th>
-                <th>Asset Type</th>
+                <th>Type</th>
                 <th>Currency</th>
-                <th>Last Price</th>
-                <th>Price Feed</th>
-                <th>Broker Confirmed</th>
-                <th>Trading Status</th>
-                <th className="pe-4 text-end">Staff Actions</th>
+                <th>Price</th>
+                {preview && <th>Feed preview</th>}
+                <th>Trading</th>
+                <th className="pe-4 text-end">Actions</th>
               </tr>
             </thead>
             <tbody>
               {filteredSecurities.map((sec) => (
                 <tr key={sec.ticker}>
-                  <td className="ps-4">
+                  <td data-label="Security" className="ps-4">
                     <div className="fw-bold text-dark">{sec.ticker}</div>
                     <div className="text-muted fs-11">{sec.name}</div>
                   </td>
-                  <td>
+                  <td data-label="Market">
                     <span className={`badge ${sec.market === 'NGX' ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-primary-subtle text-primary border border-primary-subtle'}`}>
                       {sec.market}
                     </span>
                   </td>
-                  <td>
+                  <td data-label="Type">
                     <span className="badge bg-light text-secondary border font-sans">{sec.assetType}</span>
                   </td>
-                  <td className="fw-semibold text-secondary">{sec.currency}</td>
-                  <td className="fw-bold text-dark">{fmtMoney(sec.lastPrice, sec.currency)}</td>
-                  <td>
+                  <td data-label="Currency" className="fw-semibold text-secondary">{sec.currency}</td>
+                  <td data-label="Price" className="fw-bold text-dark">{Number.isFinite(sec.lastPrice) ? fmtMoney(sec.lastPrice, sec.currency) : 'Unavailable'}</td>
+                  {preview && <td data-label="Feed preview">
                     <button
                       type="button"
                       className={`btn btn-xs ${sec.delayedPrice ? 'btn-outline-warning' : 'btn-outline-success'} py-0 px-2 fs-11`}
                       onClick={() => handleToggleDelay(sec.ticker)}
-                      title="Click to toggle Real-time vs Delayed Feed"
+                      title="Simulate a feed change"
                     >
                       {sec.delayedPrice ? '15m Delayed' : 'Real-Time'}
                     </button>
-                  </td>
-                  <td className="text-muted font-sans fs-11">{sec.lastConfirmedByBroker}</td>
-                  <td>
+                  </td>}
+                  <td data-label="Trading">
                     <span className={`badge ${sec.enabled ? 'bg-success text-white' : 'bg-danger text-white'}`}>
                       {sec.enabled ? 'ACTIVE' : 'HALTED'}
                     </span>
                   </td>
-                  <td className="pe-4 text-end">
+                  <td data-label="Actions" className="pe-4 text-end">
                     <button
                       type="button"
                       className={`btn btn-sm ${sec.enabled ? 'btn-outline-danger' : 'btn-outline-success'} px-3 py-1 fs-12`}
                       onClick={() => handleToggleStatus(sec.ticker)}
                     >
                       <i className={`ti ${sec.enabled ? 'ti-player-pause' : 'ti-player-play'} me-1`} />
-                      {sec.enabled ? 'Halt Trading' : 'Enable Trading'}
+                      {sec.enabled ? 'Halt' : 'Enable'}
                     </button>
                   </td>
                 </tr>
               ))}
               {filteredSecurities.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="text-center py-5 text-muted">
+                  <td colSpan={preview ? 8 : 7} className="text-center py-5 text-muted">
                     <i className="ti ti-search-off fs-32 d-block mb-2 text-secondary" />
                     No securities match your search and filter criteria.
                   </td>
@@ -347,7 +293,7 @@ export default function SecuritiesCataloguePage() {
       {/* Add Instrument Modal */}
       {addModalOpen && (
         <Modal
-          title="Onboard New Security to Catalogue"
+          title="Add security preview"
           open={true}
           onClose={() => setAddModalOpen(false)}
         >
@@ -391,7 +337,7 @@ export default function SecuritiesCataloguePage() {
                 </select>
               </div>
               <div className="col-6">
-                <label className="form-label fs-12 text-uppercase text-muted fw-bold">Asset Type</label>
+                <label className="form-label fs-12 text-uppercase text-muted fw-bold">Type</label>
                 <select
                   className="form-select form-select-sm"
                   value={newType}
@@ -429,7 +375,7 @@ export default function SecuritiesCataloguePage() {
                 Cancel
               </button>
               <button type="submit" className="btn btn-sm btn-primary">
-                Add Instrument
+                Simulate listing
               </button>
             </div>
           </form>

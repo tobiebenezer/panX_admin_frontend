@@ -4,7 +4,7 @@ import { use, useCallback, useEffect, useMemo, useState, FormEvent } from 'react
 import Link from 'next/link';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
-import { Card, EmptyState, Modal, PageHeader, AvatarInitials, PaginationControl } from '@/components/ui';
+import { Card, EmptyState, Modal, MoreActions, PageHeader, AvatarInitials, PaginationControl } from '@/components/ui';
 import { useToast } from '@/components/Toast';
 
 
@@ -680,51 +680,23 @@ export default function StaffDetailView({ staffId }: { staffId: string }) {
       <div className="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
         <div className="d-flex align-items-center gap-2">
           <Link href="/admin/staff" className="btn btn-outline-secondary btn-sm shadow-sm">
-            <i className="ti ti-arrow-left me-1" /> Back to Staff Directory
+            Back to staff
           </Link>
-          <span className="text-muted">/</span>
-          <h4 className="fw-bold fs-20 text-dark m-0">{staff.full_name}</h4>
-          <span className="badge rounded-pill bg-light text-secondary border font-monospace fs-11">
-            {staff.id}
-          </span>
-          <span
-            className={`badge rounded-pill fs-10 ${
-              staff.status === 'active' ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'
-            }`}
-          >
-            {staff.status.toUpperCase()}
-          </span>
         </div>
 
         <div className="d-flex align-items-center gap-2 flex-wrap">
           <button
             type="button"
-            className="btn btn-outline-secondary btn-sm shadow-sm"
-            onClick={loadData}
-          >
-            <i className="ti ti-refresh me-1" /> Refresh
-          </button>
-          <button
-            type="button"
-            className="btn btn-outline-secondary btn-sm shadow-sm"
-            onClick={() => setEditProfileModalOpen(true)}
-          >
-            <i className="ti ti-pencil me-1" /> Edit Profile
-          </button>
-          <button
-            type="button"
-            className="btn btn-outline-secondary btn-sm shadow-sm"
-            onClick={() => setSecurityModalOpen(true)}
-          >
-            <i className="ti ti-lock-access me-1" /> Security Policy
-          </button>
-          <button
-            type="button"
             className="btn btn-primary btn-sm shadow-sm"
             onClick={() => setRoleModalOpen(true)}
           >
-            <i className="ti ti-shield-lock me-1" /> Manage Roles
+            Manage roles
           </button>
+          <MoreActions>
+            <button type="button" className="btn" onClick={() => setEditProfileModalOpen(true)}>Edit profile</button>
+            <button type="button" className="btn" onClick={() => setSecurityModalOpen(true)}>Security policy</button>
+            <button type="button" className="btn" onClick={loadData}>Refresh</button>
+          </MoreActions>
         </div>
       </div>
 
@@ -741,7 +713,7 @@ export default function StaffDetailView({ staffId }: { staffId: string }) {
                   className="shadow-sm border"
                 />
               </div>
-              <h5 className="fw-bold text-dark mb-1">{staff.full_name}</h5>
+              <h1 className="page-main-title mb-1">{staff.full_name}</h1>
               <div className="text-secondary fs-13 mb-1">{staff.title || 'Staff Officer'}</div>
               <div className="text-muted font-monospace fs-12">{staff.email}</div>
               <div className="mt-3">
@@ -758,7 +730,7 @@ export default function StaffDetailView({ staffId }: { staffId: string }) {
             <div className="card-body p-4">
               <div className="d-flex justify-content-between align-items-center mb-3">
                 <h6 className="fw-bold text-dark fs-12 text-uppercase tracking-wider m-0">
-                  Governance &amp; Security Specs
+                  Security
                 </h6>
                 <button
                   type="button"
@@ -879,7 +851,7 @@ export default function StaffDetailView({ staffId }: { staffId: string }) {
               {/* Staff Management Action Controls */}
               <div className="mt-4 pt-3 border-top">
                 <h6 className="fw-bold text-dark fs-12 text-uppercase tracking-wider mb-3">
-                  Account Governance Actions
+                  Account controls
                 </h6>
                 <div className="d-grid gap-2">
                   <button
@@ -932,11 +904,8 @@ export default function StaffDetailView({ staffId }: { staffId: string }) {
             <div className="card-header bg-white border-bottom p-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
               <div>
                 <h5 className="fw-bold text-dark m-0 fs-16">
-                  Staff Activity &amp; Intervention Stream
+                  Activity
                 </h5>
-                <span className="text-muted fs-12">
-                  Complete chronological register of mutations, approvals, and administrative actions
-                </span>
               </div>
               <span className="badge rounded-pill bg-light text-secondary border font-monospace">
                 {filteredActivities.length} Events
@@ -1473,7 +1442,7 @@ export default function StaffDetailView({ staffId }: { staffId: string }) {
                 onChange={(e) => setAllowedCIDR(e.target.value)}
                 placeholder="10.0.0.0/16, 192.168.1.0/24"
               />
-              <span className="text-muted fs-11">Restricts internal control room logins strictly to institutional VPN / LAN CIDRs.</span>
+              <span className="text-muted fs-11">Only allow sign-in from the company network.</span>
             </div>
 
             <div className="form-check mb-3">

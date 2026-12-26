@@ -249,7 +249,6 @@ export function StaffPortfolioManagement() {
             <h6 className="fw-bold text-dark m-0 fs-14">
               <i className="ti ti-id-badge-2 text-success me-1" /> Staff Wealth Advisors &amp; Portfolio Desks
             </h6>
-            <span className="text-muted fs-12">Assigned client books, discretionary authority, and YTD performance</span>
           </div>
 
           <div className="d-flex align-items-center gap-2">
@@ -320,9 +319,8 @@ export function StaffPortfolioManagement() {
         <div className="card-header bg-white border-bottom p-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
           <div>
             <h6 className="fw-bold text-dark m-0 fs-14">
-              <i className="ti ti-scale text-primary me-1" /> Assigned Client Portfolios &amp; Mandate Compliance
+              <i className="ti ti-scale text-primary me-1" /> Client mandates
             </h6>
-            <span className="text-muted fs-12">Suitability tracking, asset allocation drift, and uninvested cash buffer</span>
           </div>
           <span className="badge rounded-pill bg-light text-secondary border font-monospace">
             {filteredAccounts.length} Mandate Accounts

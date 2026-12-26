@@ -82,6 +82,7 @@ export default function ExecutiveStakeholderPage() {
             <div className="d-flex align-items-center justify-content-between mb-2">
               <span className="text-muted fs-13 fw-medium">Net revenue</span>
               <button
+                aria-label="Net revenue definition"
                 type="button"
                 className="btn btn-link p-0 text-muted"
                 onClick={() =>
@@ -111,6 +112,7 @@ export default function ExecutiveStakeholderPage() {
             <div className="d-flex align-items-center justify-content-between mb-2">
               <span className="text-muted fs-13 fw-medium">Active customers</span>
               <button
+                aria-label="Active customers definition"
                 type="button"
                 className="btn btn-link p-0 text-muted"
                 onClick={() =>
@@ -140,6 +142,7 @@ export default function ExecutiveStakeholderPage() {
             <div className="d-flex align-items-center justify-content-between mb-2">
               <span className="text-muted fs-13 fw-medium">Payment success rate</span>
               <button
+                aria-label="Payout success definition"
                 type="button"
                 className="btn btn-link p-0 text-muted"
                 onClick={() =>
@@ -167,7 +170,6 @@ export default function ExecutiveStakeholderPage() {
         <div className="d-flex align-items-center justify-content-between mb-3">
           <div>
             <h6 className="fw-bold fs-15 text-dark m-0">Quarterly targets</h6>
-            <small className="text-muted fs-12">Tracking institutional KPIs approved by the Board of Directors</small>
           </div>
           <span className="badge bg-primary-subtle text-primary px-3 py-1 fs-12 fw-bold">78% Target Attainment</span>
         </div>
@@ -355,7 +357,7 @@ export default function ExecutiveStakeholderPage() {
             <div className="d-flex align-items-center justify-content-between mb-3">
               <div>
                 <h6 className="fw-bold fs-15 text-dark m-0">Customer retention</h6>
-                <small className="text-muted fs-12">From onboarding sign-up to multi-product investing</small>
+                <small className="text-muted fs-12">Customer milestones</small>
               </div>
               <span className="badge bg-light text-muted border">Funnel Velocity</span>
             </div>
@@ -363,7 +365,7 @@ export default function ExecutiveStakeholderPage() {
             <div className="d-flex flex-column gap-3 mb-2">
               <div>
                 <div className="d-flex justify-content-between fs-13 mb-1">
-                  <span className="text-muted">1. Account Registered (Completed Onboarding)</span>
+                  <span className="text-muted">Registered</span>
                   <span className="fw-semibold text-dark">24,910 (100%)</span>
                 </div>
                 <div className="progress" style={{ height: 6 }}>
@@ -372,7 +374,7 @@ export default function ExecutiveStakeholderPage() {
               </div>
               <div>
                 <div className="d-flex justify-content-between fs-13 mb-1">
-                  <span className="text-muted">2. Tier 2 / BVN Verified (Identity Pass)</span>
+                  <span className="text-muted">Verified</span>
                   <span className="fw-semibold text-dark">18,490 (74.2%)</span>
                 </div>
                 <div className="progress" style={{ height: 6 }}>
@@ -381,7 +383,7 @@ export default function ExecutiveStakeholderPage() {
               </div>
               <div>
                 <div className="d-flex justify-content-between fs-13 mb-1">
-                  <span className="text-muted">3. First Wallet Funded (Initial Cash Deposit)</span>
+                  <span className="text-muted">Funded wallet</span>
                   <span className="fw-semibold text-dark">15,120 (60.7%)</span>
                 </div>
                 <div className="progress" style={{ height: 6 }}>
@@ -390,7 +392,7 @@ export default function ExecutiveStakeholderPage() {
               </div>
               <div>
                 <div className="d-flex justify-content-between fs-13 mb-1">
-                  <span className="text-muted">4. Multi-Product Adoption (Stock Trade Executed)</span>
+                  <span className="text-muted">Traded stocks</span>
                   <span className="fw-semibold text-dark">6,840 (27.5%)</span>
                 </div>
                 <div className="progress" style={{ height: 6 }}>
@@ -410,7 +412,7 @@ export default function ExecutiveStakeholderPage() {
                 <small className="text-muted fs-12">Counts only · No customer personal data</small>
               </div>
               <Link href="/admin/compliance" className="btn btn-sm btn-outline-primary py-0 px-2 fs-12">
-                Open AML Desk
+                Compliance
               </Link>
             </div>
 

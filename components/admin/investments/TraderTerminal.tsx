@@ -235,11 +235,7 @@ export const SAMPLE_INSTRUMENTS: InstrumentQuote[] = [
   },
 ];
 
-export function TraderTerminal({
-  onOpenHaltModal,
-}: {
-  onOpenHaltModal?: (instrument: InstrumentQuote) => void;
-} = {}) {
+export function TraderTerminal() {
   const { toast } = useToast();
   const [instruments, setInstruments] = useState<InstrumentQuote[]>(SAMPLE_INSTRUMENTS);
   const [selectedTicker, setSelectedTicker] = useState<string>('MTNN');
@@ -273,12 +269,10 @@ export function TraderTerminal({
     });
   }, [activeInstrument.ticker, activeInstrument.lastPrice, activeInstrument.dayLow, activeInstrument.dayHigh]);
 
+  const [reason, setReason] = useState('');
   const handleHaltClick = (instrument: InstrumentQuote) => {
-    if (onOpenHaltModal) {
-      onOpenHaltModal(instrument);
-    } else {
-      setInternalHaltModal(instrument);
-    }
+    setReason('');
+    setInternalHaltModal(instrument);
   };
 
   const filteredInstruments = instruments.filter((i) => {
@@ -469,7 +463,7 @@ export function TraderTerminal({
                   onClick={() => handleHaltClick(activeInstrument)}
                 >
                   <i className={activeInstrument.tradingStatus === 'ACTIVE' ? 'ti ti-player-pause' : 'ti ti-player-play'} />
-                  {activeInstrument.tradingStatus === 'ACTIVE' ? 'Engage Trading Halt' : 'Resume Trading Session'}
+                  {activeInstrument.tradingStatus === 'ACTIVE' ? 'Halt trading' : 'Resume trading'}
                 </button>
               </div>
             </div>
@@ -711,7 +705,7 @@ export function TraderTerminal({
               <div className="modal-header bg-danger text-white py-3 px-4">
                 <h5 className="modal-title fw-bold fs-16 m-0 d-flex align-items-center gap-2">
                   <i className="ti ti-alert-octagon fs-20" />
-                  Volatility Circuit Breaker Intervention
+                  Trading controls
                 </h5>
                 <button
                   type="button"
@@ -721,7 +715,7 @@ export function TraderTerminal({
               </div>
               <div className="modal-body p-4">
                 <p className="fs-14 text-dark mb-3">
-                  You are preparing to halt or resume trading on <strong>{internalHaltModal.ticker}</strong> ({internalHaltModal.name}).
+                  {internalHaltModal.tradingStatus === 'ACTIVE' ? 'Pause' : 'Resume'} trading for <strong>{internalHaltModal.ticker}</strong> ({internalHaltModal.name}).
                 </p>
                 <div className="p-3 bg-light rounded-3 border mb-3 fs-12">
                   <div><strong>Venue:</strong> {internalHaltModal.venue}</div>
@@ -729,11 +723,11 @@ export function TraderTerminal({
                   <div><strong>Current Status:</strong> {internalHaltModal.tradingStatus}</div>
                 </div>
                 <div className="mb-3">
-                  <label className="form-label fs-12 fw-semibold text-muted">Administrative Reason &amp; SEC Circular Ref</label>
+                  <label className="form-label fs-12 fw-semibold text-muted">Reason or SEC reference</label>
                   <textarea
                     className="form-control form-control-sm"
                     rows={2}
-                    placeholder="E.g., Volatility breaker tripped (+10% in 15m), awaiting company disclosure…"
+                    aria-label="Reason or SEC reference" value={reason} onChange={event => setReason(event.target.value)}
                   />
                 </div>
                 <div className="d-flex justify-content-end gap-2">
@@ -747,16 +741,17 @@ export function TraderTerminal({
                   <button
                     type="button"
                     className={`btn btn-sm ${internalHaltModal.tradingStatus === 'ACTIVE' ? 'btn-danger' : 'btn-success'}`}
+                    disabled={!reason.trim()}
                     onClick={() => {
                       const nextStatus = internalHaltModal.tradingStatus === 'ACTIVE' ? 'HALTED' : 'ACTIVE';
                       setInstruments((prev) =>
                         prev.map((i) => (i.ticker === internalHaltModal.ticker ? { ...i, tradingStatus: nextStatus } : i))
                       );
-                      toast('success', `${internalHaltModal.ticker} trading status set to ${nextStatus}`);
+                      toast('success', `Simulation: ${internalHaltModal.ticker} ${nextStatus}`);
                       setInternalHaltModal(null);
                     }}
                   >
-                    Confirm &amp; Broadcast to Exchanges
+                    {internalHaltModal.tradingStatus === 'ACTIVE' ? 'Simulate halt' : 'Simulate reopening'}
                   </button>
                 </div>
               </div>

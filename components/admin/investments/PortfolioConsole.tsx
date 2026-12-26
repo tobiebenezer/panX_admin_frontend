@@ -1,14 +1,11 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import Link from 'next/link';
-import { fmtMoney, fmtNum, fmtDate } from '@/lib/format';
+import { fmtMoney, fmtNum } from '@/lib/format';
 import { useToast } from '@/components/Toast';
 import { Modal } from '@/components/ui';
-import { useAuth } from '@/lib/auth';
 import {
   BrokerPartnerId,
-  BROKER_HEALTH,
   INITIAL_PORTFOLIOS,
   CustomerPortfolio,
   CustomerHolding,
@@ -18,16 +15,24 @@ import {
 
 export function PortfolioConsole() {
   const { toast } = useToast();
-  const { activeRole } = useAuth();
 
   // Active Selected Broker
-  const [activeBrokerId, setActiveBrokerId] = useState<BrokerPartnerId>('DRIVEWEALTH_US');
-  const activeBroker = BROKER_HEALTH[activeBrokerId];
+  const [activeBrokerId, setActiveBrokerId] = useState<BrokerPartnerId | 'ALL'>('ALL');
+
 
   // Portfolios dataset
   const [portfolios, setPortfolios] = useState<CustomerPortfolio[]>(INITIAL_PORTFOLIOS);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'RESTRICTED' | 'NEEDS_ATTENTION'>('ALL');
+
+  React.useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const target = INITIAL_PORTFOLIOS.find(p => p.id === params.get('id'));
+    if (target) {
+      setActiveBrokerId(target.brokerPartner);
+      setSelectedPortfolio(target);
+    }
+  }, []);
 
   // Selected portfolio for drawer / modal
   const [selectedPortfolio, setSelectedPortfolio] = useState<CustomerPortfolio | null>(null);
@@ -35,7 +40,7 @@ export function PortfolioConsole() {
   // Filtered portfolios
   const filteredPortfolios = useMemo(() => {
     return portfolios.filter((p) => {
-      const matchBroker = p.brokerPartner === activeBrokerId;
+      const matchBroker = activeBrokerId === 'ALL' || p.brokerPartner === activeBrokerId;
       const matchSearch =
         p.customerName.toLowerCase().includes(search.toLowerCase()) ||
         p.customerId.toLowerCase().includes(search.toLowerCase()) ||
@@ -57,7 +62,7 @@ export function PortfolioConsole() {
       prev.map((p) => {
         if (p.id === id) {
           const nextState = !p.revealed;
-          toast('info', nextState ? `Customer PII unmasked for ${p.id}. Access logged.` : `Customer PII masked for ${p.id}.`);
+          toast('info', nextState ? `Preview: ${p.id} revealed.` : `Customer PII masked for ${p.id}.`);
           return { ...p, revealed: nextState };
         }
         return p;
@@ -68,192 +73,50 @@ export function PortfolioConsole() {
     }
   };
 
-  // Sync Broker action
-  const handleSyncBroker = () => {
-    toast('info', `Sync request dispatched to ${activeBroker.name}. Fetching live custodial positions.`);
-    setPortfolios((prev) =>
-      prev.map((p) => (p.brokerPartner === activeBrokerId ? { ...p, lastSynced: 'Just now' } : p))
-    );
-  };
-
   return (
     <div>
-      {/* ------------------------------------------------------------- */}
-      {/* TOP COMMAND STRIP: BROKER SWITCHER & HEALTH                   */}
-      {/* ------------------------------------------------------------- */}
-      <div className="card border-0 shadow-sm mb-4">
-        <div className="card-body p-3">
-          <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-            {/* Broker partner switcher */}
-            <div className="d-flex align-items-center gap-2">
-              <span className="text-muted fs-12 text-uppercase fw-semibold">Broker Partner:</span>
-              <div className="btn-group btn-group-sm" role="group">
-                <button
-                  type="button"
-                  className={`btn ${activeBrokerId === 'NGX_CHAPEL_HILL' ? 'btn-primary' : 'btn-outline-secondary'}`}
-                  onClick={() => setActiveBrokerId('NGX_CHAPEL_HILL')}
-                >
-                  <i className="ti ti-building-bank me-1" />
-                  Chapel Hill Denham (NGX / NGN)
-                </button>
-                <button
-                  type="button"
-                  className={`btn ${activeBrokerId === 'DRIVEWEALTH_US' ? 'btn-primary' : 'btn-outline-secondary'}`}
-                  onClick={() => setActiveBrokerId('DRIVEWEALTH_US')}
-                >
-                  <i className="ti ti-world me-1" />
-                  DriveWealth LLC (US / USD)
-                </button>
-              </div>
-            </div>
-
-            {/* Health & Sync */}
-            <div className="d-flex align-items-center gap-3">
-              <div className="d-flex align-items-center gap-2 fs-12">
-                <span className="text-muted">API Connection:</span>
-                <span className={`badge ${activeBroker.status === 'ONLINE' ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-warning-subtle text-warning border border-warning-subtle'}`}>
-                  ● {activeBroker.status} ({activeBroker.latencyMs}ms)
-                </span>
-              </div>
-              <div className="d-flex align-items-center gap-2 fs-12 text-muted">
-                <span>Last Sync: <strong>{activeBroker.lastSyncTime}</strong></span>
-              </div>
-              <button
-                type="button"
-                className="btn btn-outline-secondary btn-sm"
-                onClick={handleSyncBroker}
-              >
-                <i className="ti ti-refresh me-1" />
-                Sync Now
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ------------------------------------------------------------- */}
-      {/* SINGLE RESPONSIBILITY DESK DIRECTORY NAVIGATION CARDS          */}
-      {/* ------------------------------------------------------------- */}
-      <div className="mb-4">
-        <div className="d-flex justify-content-between align-items-center mb-2">
-          <div className="fs-12 text-muted text-uppercase fw-bold">
-            <i className="ti ti-layout-grid me-1 text-primary" />
-            Dedicated Investment Sub-Desks (Single Responsibility Architecture)
-          </div>
-          <span className="badge bg-light text-muted border fs-11">Individual Dedicated Pages</span>
-        </div>
-        <div className="row g-2">
-          <div className="col-6 col-md-4 col-lg-2">
-            <Link href="/admin/investments/securities" className="card border-0 shadow-sm text-decoration-none h-100 hover-card p-3">
-              <div className="d-flex align-items-center gap-2 mb-1">
-                <i className="ti ti-list-check text-primary fs-18" />
-                <span className="fw-bold text-dark fs-12">Securities Master</span>
-              </div>
-              <div className="text-muted fs-11">Stocks &amp; ETFs catalogue, halt controls</div>
-            </Link>
-          </div>
-          <div className="col-6 col-md-4 col-lg-2">
-            <Link href="/admin/investments/broker-accounts" className="card border-0 shadow-sm text-decoration-none h-100 hover-card p-3">
-              <div className="d-flex align-items-center gap-2 mb-1">
-                <i className="ti ti-user-shield text-info fs-18" />
-                <span className="fw-bold text-dark fs-12">Broker Accounts</span>
-              </div>
-              <div className="text-muted fs-11">Custodial accounts, KYC, retry onboarding</div>
-            </Link>
-          </div>
-          <div className="col-6 col-md-4 col-lg-2">
-            <Link href="/admin/investments/orders" className="card border-0 shadow-sm text-decoration-none h-100 hover-card p-3">
-              <div className="d-flex align-items-center gap-2 mb-1">
-                <i className="ti ti-arrows-transfer-up text-warning fs-18" />
-                <span className="fw-bold text-dark fs-12">Orders Monitor</span>
-              </div>
-              <div className="text-muted fs-11">STP orders, retry/cancel, staff orders</div>
-            </Link>
-          </div>
-          <div className="col-6 col-md-4 col-lg-2">
-            <Link href="/admin/investments/reconciliation" className="card border-0 shadow-sm text-decoration-none h-100 hover-card p-3">
-              <div className="d-flex align-items-center gap-2 mb-1">
-                <i className="ti ti-scale text-success fs-18" />
-                <span className="fw-bold text-dark fs-12">Reconciliation</span>
-              </div>
-              <div className="text-muted fs-11">Platform vs broker, dual approver</div>
-            </Link>
-          </div>
-          <div className="col-6 col-md-4 col-lg-2">
-            <Link href="/admin/investments/dividends" className="card border-0 shadow-sm text-decoration-none h-100 hover-card p-3">
-              <div className="d-flex align-items-center gap-2 mb-1">
-                <i className="ti ti-cash text-danger fs-18" />
-                <span className="fw-bold text-dark fs-12">Dividends Desk</span>
-              </div>
-              <div className="text-muted fs-11">Expected yields, wallet credits, splits</div>
-            </Link>
-          </div>
-          <div className="col-6 col-md-4 col-lg-2">
-            <Link href="/admin/investments/disputes" className="card border-0 shadow-sm text-decoration-none h-100 hover-card p-3">
-              <div className="d-flex align-items-center gap-2 mb-1">
-                <i className="ti ti-headset text-secondary fs-18" />
-                <span className="fw-bold text-dark fs-12">Disputes Desk</span>
-              </div>
-              <div className="text-muted fs-11">Investment claims, refunds &amp; exceptions</div>
-            </Link>
-          </div>
-        </div>
-      </div>
-
-      {/* ------------------------------------------------------------- */}
-      {/* CUSTOMER PORTFOLIOS ROSTER (SINGLE RESPONSIBILITY TABLE)       */}
-      {/* ------------------------------------------------------------- */}
       <div className="card border-0 shadow-sm">
         <div className="card-header bg-white py-3 border-0">
-          <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-            <div>
-              <h6 className="card-title mb-0 fw-bold">Customer Portfolios Roster: {activeBroker.name}</h6>
-              <span className="text-muted fs-12">
-                Market: {activeBroker.market} · Base Currency: {activeBroker.currency}
-              </span>
-            </div>
-
-            <div className="d-flex align-items-center gap-2">
-              <div className="input-group input-group-sm" style={{ width: 260 }}>
+          <div className="portfolio-filters">
+              <div className="input-group input-group-sm" style={{ minWidth: 0 }}>
                 <span className="input-group-text bg-light border-end-0">
                   <i className="ti ti-search text-muted" />
                 </span>
                 <input
                   type="text"
                   className="form-control bg-light border-start-0"
-                  placeholder="Search customer, ID, account..."
+                  placeholder="Customer, ID or account"
+                  aria-label="Search portfolios"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </div>
 
-              <select
-                className="form-select form-select-sm"
-                style={{ width: 180 }}
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as any)}
-              >
-                <option value="ALL">All Portfolios</option>
-                <option value="ACTIVE">Active Only</option>
-                <option value="RESTRICTED">Restricted Only</option>
-                <option value="NEEDS_ATTENTION">Needs Attention</option>
+              <select className="form-select form-select-sm" aria-label="Broker" value={activeBrokerId}
+                onChange={e => setActiveBrokerId(e.target.value as typeof activeBrokerId)}>
+                <option value="ALL">All brokers</option>
+                <option value="DRIVEWEALTH_US">DriveWealth</option>
+                <option value="NGX_CHAPEL_HILL">Chapel Hill Denham</option>
               </select>
-            </div>
+              <select className="form-select form-select-sm" aria-label="Portfolio status" value={statusFilter}
+                onChange={e => setStatusFilter(e.target.value as typeof statusFilter)}>
+                <option value="ALL">All statuses</option>
+                <option value="ACTIVE">Active</option>
+                <option value="RESTRICTED">Restricted</option>
+                <option value="NEEDS_ATTENTION">Needs attention</option>
+              </select>
           </div>
         </div>
-
         <div className="table-responsive">
-          <table className="table table-hover align-middle mb-0 fs-13">
+          <table className="table stack-table table-hover align-middle mb-0 fs-13">
             <thead className="table-light text-muted text-uppercase fs-11">
               <tr>
-                <th className="ps-4">Customer Name &amp; ID</th>
-                <th>Broker Account Reference</th>
-                <th>Portfolio Value</th>
-                <th>Cash at Broker</th>
-                <th>Buying Power</th>
-                <th>Change Today</th>
+                <th className="ps-4">Client</th>
+                <th>Broker account</th>
+                <th>Value</th>
+                <th>Today</th>
                 <th>Status</th>
-                <th>Last Synced</th>
+                <th>Synced</th>
                 <th className="pe-4 text-end">Action</th>
               </tr>
             </thead>
@@ -267,7 +130,7 @@ export function PortfolioConsole() {
                     style={{ cursor: 'pointer' }}
                     onClick={() => setSelectedPortfolio(p)}
                   >
-                    <td className="ps-4" onClick={(e) => e.stopPropagation()}>
+                    <td data-label="Client" className="ps-4" onClick={(e) => e.stopPropagation()}>
                       <div className="d-flex align-items-center gap-2">
                         <span className="fw-bold text-dark">
                           {p.revealed ? p.customerName : p.maskedName}
@@ -276,7 +139,7 @@ export function PortfolioConsole() {
                           type="button"
                           className="btn btn-xs btn-outline-secondary py-0 px-1 border-0"
                           onClick={() => handleToggleReveal(p.id)}
-                          title={p.revealed ? 'Mask Customer PII' : 'Reveal Customer Name'}
+                          title={p.revealed ? 'Hide name' : 'Reveal name'}
                         >
                           <i className={`ti ${p.revealed ? 'ti-eye-off' : 'ti-eye'} fs-12`} />
                         </button>
@@ -288,34 +151,32 @@ export function PortfolioConsole() {
                         </span>
                       )}
                     </td>
-                    <td>
+                    <td data-label="Broker account">
                       <span className="font-sans fw-bold text-dark">{p.brokerAccountRef}</span>
                       <div className="text-muted fs-11">{p.market} Market</div>
                     </td>
-                    <td>
+                    <td data-label="Value">
                       <div className="fw-bold text-dark">{fmtMoney(p.portfolioValue, currency)}</div>
                       <div className="text-muted fs-11">{p.holdings.length} securities</div>
                     </td>
-                    <td className="fw-semibold text-secondary font-sans">{fmtMoney(p.cashAtBroker, currency)}</td>
-                    <td className="fw-semibold text-primary font-sans">{fmtMoney(p.buyingPower, currency)}</td>
-                    <td>
+                    <td data-label="Today">
                       <span className={`fw-bold ${p.changeTodayPct >= 0 ? 'text-success' : 'text-danger'}`}>
                         {p.changeTodayPct >= 0 ? `+${p.changeTodayPct}%` : `${p.changeTodayPct}%`}
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Status">
                       {p.status === 'ACTIVE' && <span className="badge bg-success text-white">ACTIVE</span>}
                       {p.status === 'RESTRICTED' && <span className="badge bg-danger text-white">RESTRICTED</span>}
                       {p.status === 'CLOSED' && <span className="badge bg-secondary text-white">CLOSED</span>}
                     </td>
-                    <td className="text-muted font-sans fs-11">{p.lastSynced}</td>
-                    <td className="pe-4 text-end" onClick={(e) => e.stopPropagation()}>
+                    <td data-label="Synced" className="text-muted font-sans fs-11">{p.lastSynced}</td>
+                    <td data-label="Action" className="pe-4 text-end" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
                         className="btn btn-sm btn-outline-secondary py-1 px-2 fs-12"
                         onClick={() => setSelectedPortfolio(p)}
                       >
-                        Inspect Drawer
+                        View
                       </button>
                     </td>
                   </tr>
@@ -323,8 +184,8 @@ export function PortfolioConsole() {
               })}
               {filteredPortfolios.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="text-center py-5 text-muted">
-                    No customer portfolios found for {activeBroker.name}.
+                  <td colSpan={7} className="text-center py-5 text-muted">
+                    No matching portfolios.
                   </td>
                 </tr>
               )}
@@ -338,7 +199,7 @@ export function PortfolioConsole() {
       {/* ------------------------------------------------------------- */}
       {selectedPortfolio && (
         <Modal
-          title={`Portfolio Console: ${selectedPortfolio.revealed ? selectedPortfolio.customerName : selectedPortfolio.maskedName} (${selectedPortfolio.id})`}
+          title={`${selectedPortfolio.revealed ? selectedPortfolio.customerName : selectedPortfolio.maskedName} (${selectedPortfolio.id})`}
           open={true}
           width="840px"
           onClose={() => setSelectedPortfolio(null)}
@@ -350,7 +211,7 @@ export function PortfolioConsole() {
                 onClick={() => handleToggleReveal(selectedPortfolio.id)}
               >
                 <i className={`ti ${selectedPortfolio.revealed ? 'ti-eye-off' : 'ti-eye'} me-1`} />
-                {selectedPortfolio.revealed ? 'Mask Customer PII' : 'Reveal Customer Name'}
+                {selectedPortfolio.revealed ? 'Hide name' : 'Reveal name'}
               </button>
               <div className="d-flex align-items-center gap-2">
                 <button
@@ -374,7 +235,7 @@ export function PortfolioConsole() {
                   <div className="text-muted fs-12">{selectedPortfolio.brokerPartner}</div>
                 </div>
                 <div className="col-6 col-md-4">
-                  <div className="text-muted fs-11 text-uppercase">Total Portfolio Value</div>
+                  <div className="text-muted fs-11 text-uppercase">Total Value</div>
                   <div className="fw-bold fs-16 text-success">
                     {fmtMoney(selectedPortfolio.portfolioValue, selectedPortfolio.currency)}
                   </div>
@@ -393,7 +254,7 @@ export function PortfolioConsole() {
             {/* Holdings breakdown table */}
             <h6 className="fw-bold fs-13 mb-2">Custody Holdings Roster</h6>
             <div className="table-responsive mb-4">
-              <table className="table table-bordered table-sm align-middle fs-12 mb-0">
+              <table className="table stack-table table-bordered table-sm align-middle fs-12 mb-0">
                 <thead className="table-light text-muted">
                   <tr>
                     <th>Security</th>
@@ -407,15 +268,15 @@ export function PortfolioConsole() {
                 <tbody>
                   {selectedPortfolio.holdings.map((h) => (
                     <tr key={h.id}>
-                      <td>
+                      <td data-label="Security">
                         <span className="fw-bold text-dark">{h.ticker}</span>
                         <div className="text-muted fs-11">{h.securityName}</div>
                       </td>
-                      <td className="font-sans fw-bold">{fmtNum(h.qty)}</td>
-                      <td className="font-sans">{fmtMoney(h.averageCost, h.currency)}</td>
-                      <td className="font-sans">{fmtMoney(h.lastPrice, h.currency)}</td>
-                      <td className="font-sans fw-bold">{fmtMoney(h.value, h.currency)}</td>
-                      <td className={`font-sans fw-bold ${h.gainLossPct >= 0 ? 'text-success' : 'text-danger'}`}>
+                      <td data-label="Shares Qty" className="font-sans fw-bold">{fmtNum(h.qty)}</td>
+                      <td data-label="Average Cost" className="font-sans">{fmtMoney(h.averageCost, h.currency)}</td>
+                      <td data-label="Last Price" className="font-sans">{fmtMoney(h.lastPrice, h.currency)}</td>
+                      <td data-label="Value" className="font-sans fw-bold">{fmtMoney(h.value, h.currency)}</td>
+                      <td data-label="Gain / Loss" className={`font-sans fw-bold ${h.gainLossPct >= 0 ? 'text-success' : 'text-danger'}`}>
                         {h.gainLossPct >= 0 ? `+${h.gainLossPct}%` : `${h.gainLossPct}%`}
                       </td>
                     </tr>

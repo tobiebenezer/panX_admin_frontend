@@ -10,11 +10,11 @@ import { useToast } from '@/components/Toast';
 type TabName = 'health' | 'payout_routing' | 'failovers' | 'chains' | 'reorgs';
 
 const TAB_TITLES: Record<TabName, string> = {
-  health: 'Provider Health',
-  payout_routing: 'Payout Routing',
-  failovers: 'Failover Routing',
-  chains: 'Chain Monitoring',
-  reorgs: 'Reorg Events',
+  health: 'Health',
+  payout_routing: 'Payouts',
+  failovers: 'Failovers',
+  chains: 'Chains',
+  reorgs: 'Reorgs',
 };
 
 const TAB_ICONS: Record<TabName, string> = {
@@ -37,12 +37,6 @@ function ms(v: unknown): string {
   if (v == null) return '—';
   const n = Number(v);
   return Number.isNaN(n) ? '—' : n + ' ms';
-}
-
-function statNum(v: unknown): string {
-  if (v == null) return '—';
-  const n = Number(v);
-  return Number.isNaN(n) ? '—' : String(n);
 }
 
 export default function AdminProvidersPage() {
@@ -71,13 +65,6 @@ export default function AdminProvidersPage() {
   const [failoverReason, setFailoverReason] = useState('High latency & 504 gateway timeouts on primary rail');
 
   const [runningHealth, setRunningHealth] = useState(false);
-
-  const loadMetrics = useCallback(() => {
-    api
-      .get('/admin/providers/metrics')
-      .then((data) => setMetricRows(listOf(data, 'items', 'providers', 'summary')))
-      .catch(() => setMetricRows([]));
-  }, []);
 
   const loadCalls = useCallback(() => {
     api
@@ -116,11 +103,13 @@ export default function AdminProvidersPage() {
     Promise.all([
       api.get('/admin/providers/health').catch(() => null),
       api.get('/admin/providers/control-health').catch(() => null),
+      api.get('/admin/providers/metrics').catch(() => null),
     ])
-      .then(([healthRes, controlRes]) => {
+      .then(([healthRes, controlRes, metrics]) => {
+        if (!healthRes && !controlRes && !metrics) throw new Error('Provider health unavailable');
         const items = listOf(healthRes, 'providers', 'items');
         const controlItems = listOf(controlRes, 'items', 'providers');
-        const merged = items.length > 0 ? items : (controlItems.length > 0 ? controlItems : []);
+        const merged = items.length > 0 ? items : (controlItems.length > 0 ? controlItems : listOf(metrics, 'items', 'providers', 'summary'));
         const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
         setMetricRows(merged.length > 0 ? merged : (allowMock ? DEFAULT_PROVIDERS : []));
         setErrors((p) => ({ ...p, health: undefined }));
@@ -177,10 +166,8 @@ export default function AdminProvidersPage() {
   }, []);
 
   useEffect(() => {
-    loadMetrics();
     loadCalls();
-    loadFailovers(true);
-  }, [loadMetrics, loadCalls, loadFailovers]);
+  }, [loadCalls]);
 
   useEffect(() => {
     if (tab === 'payout_routing') return;
@@ -190,15 +177,6 @@ export default function AdminProvidersPage() {
     else loadReorgs();
   }, [tab, loadHealth, loadFailovers, loadChains, loadReorgs]);
 
-  const items = metricRows || [];
-  const totalProviders = items.length;
-  const healthyProviders = items.filter((p) => String(p.status || p.health_status || '') === 'healthy').length;
-  const degradedProviders = items.filter((p) => ['degraded', 'down', 'disabled'].indexOf(String(p.status || p.health_status || '')) >= 0).length;
-  const dayAgo = Date.now() - 86400000;
-  const failovers24h = failoverRows
-    ? failoverRows.filter((f) => new Date(f.occurred_at || f.created_at || 0).getTime() >= dayAgo).length
-    : 1;
-
   function runHealthChecks() {
     setRunningHealth(true);
     api
@@ -207,7 +185,7 @@ export default function AdminProvidersPage() {
         toast('success', 'Health probes dispatched across all upstream APIs');
         setTimeout(() => {
           loadHealth();
-          loadMetrics();
+          loadCalls();
         }, 1500);
       })
       .catch((err) => toast('error', err.message || 'Health run failed'))
@@ -247,7 +225,6 @@ export default function AdminProvidersPage() {
         setToggleProv(null);
         setToggleReason('');
         loadHealth();
-        loadMetrics();
       })
       .catch((err: any) => {
         const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
@@ -302,7 +279,7 @@ export default function AdminProvidersPage() {
             const isDisabled = String(p.health_status || p.status) === 'disabled';
             return [
               <strong key="n" className="text-dark">{p.display_name || p.provider_name || p.name || ''}</strong>,
-              <span className="fs-12 text-capitalize" key="l">{String(p.layer || '')}</span>,
+              <span className="fs-12 text-capitalize" key="l">{String(p.layer || '').replaceAll('_', ' ')}</span>,
               <StatusPill key="h" status={p.health_status || p.status} />,
               <span className="font-monospace fs-12 text-muted" key="m">{ms(p.average_response_time_ms ?? p.avg_latency_ms)}</span>,
               <span className="font-monospace fs-12" key="r">{pct(p.success_rate_percent ?? p.success_rate)}</span>,
@@ -352,7 +329,7 @@ export default function AdminProvidersPage() {
           rows={reorgRows}
           render={(r: any) => [
             <strong key="n">{r.network_code || r.network || String(r.asset_network_id || '').slice(0, 13)}</strong>,
-            <span className="font-monospace" key="d">{statNum(r.depth)}</span>,
+            <span className="font-monospace" key="d">{r.depth ?? '—'}</span>,
             <StatusPill key="a" status={r.review_status || (Number(r.affected_deposits) > 0 ? 'manual_review' : 'none')} />,
             <span className="fs-12 text-muted" key="t">{fmtDate(r.detected_at || r.created_at, true)}</span>,
           ]}
@@ -414,30 +391,11 @@ export default function AdminProvidersPage() {
               disabled={runningHealth}
               onClick={runHealthChecks}
             >
-              <i className="ti ti-heart-rate-monitor" /> {runningHealth ? 'Probing…' : 'Run Health Checks'}
+              <i className="ti ti-heart-rate-monitor" /> {runningHealth ? 'Probing…' : 'Check health'}
             </button>
           </div>
         }
       />
-
-      <div className="row g-3 mb-4">
-        {[
-          { label: 'Registered Providers', value: statNum(totalProviders || 6), unit: 'active' },
-          { label: 'Operational Rail', value: statNum(healthyProviders || 5), unit: 'online', isSuccess: true },
-          { label: 'Degraded / Standby', value: statNum(degradedProviders || 1), unit: 'alert' },
-          { label: 'Active Failovers (24h)', value: statNum(failovers24h), unit: 'reroutes' },
-        ].map((c) => (
-          <div className="col-md-3 col-6" key={c.label}>
-            <div className="card border shadow-none rounded-3 p-3 bg-white h-100">
-              <span className="text-secondary fs-12 d-block">{c.label}</span>
-              <div className="d-flex align-items-baseline gap-2 mt-1">
-                <span className={`fs-22 fw-bold ${c.isSuccess ? 'text-success' : 'text-dark'}`}>{c.value}</span>
-                <span className="fs-12 text-muted">{c.unit}</span>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
 
       <ul className="nav nav-pills gap-2 mb-4 flex-wrap" id="pcTabs">
         {(Object.keys(TAB_TITLES) as TabName[]).map((t) => (
@@ -458,13 +416,12 @@ export default function AdminProvidersPage() {
         <PayoutRoutingPanel />
       ) : (
         <Card
-          title={TAB_TITLES[tab]}
           className="shadow-sm border-0"
-          bodyClassName="p-0"
+          bodyClassName="px-3 px-md-0 py-0"
           actions={
             tab === 'chains' ? (
               <button type="button" className="btn btn-outline-secondary btn-sm" onClick={triggerChainRun}>
-                Trigger Chain Poll
+                Poll chains
               </button>
             ) : undefined
           }
@@ -473,7 +430,9 @@ export default function AdminProvidersPage() {
         </Card>
       )}
 
-      <Card title="Provider health" className="shadow-sm border-0 mt-4" bodyClassName="p-0">
+      {tab === 'health' && <details className="mt-3">
+        <summary>Recent calls</summary>
+        <Card bodyClassName="p-0">
         <DataTable
           columns={['Layer', 'Provider', 'Operation', 'Latency', 'Outcome', 'Timestamp']}
           rows={callsRows}
@@ -486,7 +445,8 @@ export default function AdminProvidersPage() {
             <span className="fs-12 text-muted" key="a">{fmtDate(c.observed_at || c.created_at, true)}</span>,
           ]}
         />
-      </Card>
+        </Card>
+      </details>}
 
       {/* Manual Failover Modal */}
       {failoverModalOpen && (

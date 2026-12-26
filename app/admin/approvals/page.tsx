@@ -115,7 +115,7 @@ export default function AdminApprovalsPage() {
   return (
     <main className="desk">
       <PageHeader title="Approvals" actions={<>
-        <button className="btn btn-outline-secondary" disabled={loading} onClick={() => refresh(v => v + 1)}>Refresh</button>
+        <button className="btn btn-outline-secondary" disabled={loading} aria-label="Refresh" title="Refresh" onClick={() => refresh(v => v + 1)}><i className="ti ti-refresh" /></button>
         <Link className="btn btn-outline-secondary" href="/admin/audit-logs">Audit log</Link>
       </>} />
       <section className="ops-section">
@@ -128,7 +128,7 @@ export default function AdminApprovalsPage() {
             ))}
           </div>
           <input type="search" className="form-control approval-search" aria-label="Search requests on this page"
-            placeholder="Search requests on this page" value={query} onChange={e => setQuery(e.target.value)} />
+            placeholder="Search this page" value={query} onChange={e => setQuery(e.target.value)} />
         </div>
         {loading || error || !visible.length ? (
           <p className="text-muted py-4 text-center" role="status">{loading ? 'Loading requests…' : error ||
@@ -141,8 +141,8 @@ export default function AdminApprovalsPage() {
             </div>
             <div>{item.maker_name}<br />{fmtDate(item.created_at, true)}</div>
             <div className="ops-tools">
-              <button className="btn btn-outline-secondary" onClick={() => setNotes(item)}>Notes</button>
-              <button className="btn btn-primary" onClick={() => setSelected(item)}>{status === 'PENDING' ? 'Review' : 'Details'}</button>
+              <button className="btn btn-icon" title="Notes" aria-label={`Notes for ${item.id}`} onClick={() => setNotes(item)}><i className="ti ti-notes" /></button>
+              <button className="btn btn-outline-primary" onClick={() => setSelected(item)}>{status === 'PENDING' ? 'Review' : 'Details'}</button>
             </div>
           </article>
         ))}

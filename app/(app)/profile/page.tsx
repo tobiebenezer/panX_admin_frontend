@@ -131,7 +131,7 @@ export default function ProfilePage() {
   return (
     <>
       <PageHeader
-        title="User Profile"
+        title="Profile"
         breadcrumb="Profile"
       />
       <div className="row g-3">
@@ -199,7 +199,7 @@ export default function ProfilePage() {
                     </div>
                   </div>
                   <button type="submit" className="btn btn-primary btn-sm mt-3" disabled={savingProfile}>
-                    <i className="ti ti-check me-1" /> Save profile
+                    Save profile
                   </button>
                 </form>
 
@@ -231,7 +231,7 @@ export default function ProfilePage() {
                     </div>
                   </div>
                   <button type="submit" className="btn btn-outline-secondary btn-sm mt-3" disabled={savingContact}>
-                    <i className="ti ti-send me-1" /> Update contact
+                    Update contact
                   </button>
                 </form>
               </>
@@ -285,7 +285,7 @@ export default function ProfilePage() {
               <>
                 <p className="text-muted fs-13 mb-2">No recorded consents yet.</p>
                 <button className="btn btn-outline-secondary btn-sm" onClick={recordConsent}>
-                  <i className="ti ti-file-check me-1" /> Accept current terms
+                  Accept current terms
                 </button>
               </>
             )}

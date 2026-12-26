@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { api, listOf } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
-import { Card, DataTable, EmptyState, Modal, PageHeader, StatusPill, PaginationControl } from '@/components/ui';
+import { Card, DataTable, EmptyState, Modal, MoreActions, PageHeader, StatusPill, PaginationControl } from '@/components/ui';
 import { useToast } from '@/components/Toast';
 
 interface SystemActivityLog {
@@ -416,12 +416,14 @@ export default function AdminAuditLogsPage() {
             >
               Refresh
             </button>
-            <Link href="/admin/control-plane" className="btn btn-outline-secondary btn-sm">
-              Controls
-            </Link>
-            <Link href="/admin/rbac" className="btn btn-primary btn-sm shadow-sm">
-              Permissions
-            </Link>
+            <MoreActions>
+              <Link href="/admin/control-plane" className="btn btn-outline-secondary btn-sm">
+                Controls
+              </Link>
+              <Link href="/admin/rbac" className="btn btn-primary btn-sm shadow-sm">
+                Permissions
+              </Link>
+            </MoreActions>
           </div>
         }
       />

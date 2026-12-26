@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
 import { PageHeader } from '@/components/ui';
 import { useToast } from '@/components/Toast';
 import { BROKER_HEALTH, BrokerPartnerId, BrokerHealth } from '@/lib/investmentConsoleData';
@@ -18,7 +17,7 @@ export default function BrokerPartnerHealthPage() {
 
       toast(
         orderDisabled ? 'warning' : 'success',
-        `${current.name} status manually set to ${nextStatus}. Order routing is ${orderDisabled ? 'HALTED' : 'ACTIVE'}.`
+        `Simulation: ${current.name} ${nextStatus.toLowerCase()}.`
       );
 
       return {
@@ -33,13 +32,13 @@ export default function BrokerPartnerHealthPage() {
   };
 
   const handleSyncTelemetry = (id: BrokerPartnerId) => {
-    toast('info', `Heartbeat ping sent to ${healthMap[id].name}. Latency updated.`);
+    toast('info', `Simulated ping: ${healthMap[id].name}`);
     setHealthMap((prev) => ({
       ...prev,
       [id]: {
         ...prev[id],
         latencyMs: Math.floor(60 + Math.random() * 90),
-        lastSyncTime: 'Just now (live heartbeat)',
+        lastSyncTime: 'Just now (simulation)',
       },
     }));
   };
@@ -47,18 +46,10 @@ export default function BrokerPartnerHealthPage() {
   return (
     <div>
       <PageHeader
-        title="Broker Partner Health &amp; Market Calendars"
-        badge={<span className="badge bg-primary-subtle text-primary border border-primary-subtle">Custodial API Telemetry</span>}
-        actions={
-          <div className="d-flex align-items-center gap-2">
-            <Link href="/admin/investments/console" className="btn btn-outline-secondary btn-sm">
-              <i className="ti ti-arrow-left me-1" /> Console Overview
-            </Link>
-          </div>
-        }
+        title="Broker health preview"
       />
 
-      {/* Broker Partner Cards */}
+      {/* Broker Cards */}
       <div className="row g-4 mb-4">
         {(Object.keys(healthMap) as BrokerPartnerId[]).map((brokerId) => {
           const broker = healthMap[brokerId];
@@ -128,7 +119,7 @@ export default function BrokerPartnerHealthPage() {
                       className="btn btn-outline-secondary btn-sm"
                       onClick={() => handleSyncTelemetry(broker.id)}
                     >
-                      <i className="ti ti-refresh me-1" /> Ping Heartbeat
+                      Check connection
                     </button>
                     <button
                       type="button"
@@ -149,7 +140,7 @@ export default function BrokerPartnerHealthPage() {
       {/* Market Calendar Table */}
       <div className="card border-0 shadow-sm">
         <div className="card-header bg-white py-3 border-0">
-          <h6 className="card-title mb-0 fw-bold">Exchange Operating Calendar &amp; Statutory Holidays</h6>
+          <h6 className="card-title mb-0 fw-bold">Market holidays</h6>
         </div>
         <div className="table-responsive">
           <table className="table table-hover align-middle mb-0 fs-13">

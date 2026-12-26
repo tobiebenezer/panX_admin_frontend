@@ -31,7 +31,7 @@ export default function ForgotPasswordPage() {
     <>
       <div className="mb-4">
         <h1>Forgot your password?</h1>
-        <p className="text-muted fs-14">We'll send a reset code to your verified contact</p>
+        <p className="text-muted fs-14">We’ll send you a reset code.</p>
       </div>
 
       {error ? (

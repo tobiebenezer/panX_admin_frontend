@@ -81,7 +81,6 @@ export function MakerCheckerModal({
               <i className="ti ti-shield-check fs-22 text-primary" />
               <div>
                 <h6 className="modal-title fs-15 fw-bold text-dark m-0">Dual-Control Approval</h6>
-                <small className="text-muted fs-12">Requires review and sign-off by an independent checker</small>
               </div>
             </div>
             <button type="button" className="btn-close" onClick={onClose} />
@@ -169,9 +168,6 @@ export function MakerCheckerModal({
             </div>
 
             <div className="modal-footer bg-light py-3 px-4 border-top d-flex justify-content-between align-items-center">
-              <span className="text-muted fs-11">
-                Audit logged with ISO 27001 Maker-Checker compliance
-              </span>
               <div className="d-flex gap-2">
                 <button type="button" className="btn btn-sm btn-outline-secondary" onClick={onClose}>
                   Cancel

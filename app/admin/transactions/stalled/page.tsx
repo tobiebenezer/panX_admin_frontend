@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, FormEvent } from 'react';
 import Link from 'next/link';
 import { api, listOf } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
@@ -19,12 +19,19 @@ export default function StalledTransactionsPage() {
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const opened = useRef(false);
   const loadStalled = useCallback(() => {
     setLoading(true);
     api
       .get('/admin/transactions/stalled')
       .then((res: any) => {
-        setStalled(listOf(res, 'transactions', 'items'));
+        const rows = listOf(res, 'transactions', 'items');
+        setStalled(rows);
+        if (!opened.current) {
+          opened.current = true;
+          const id = new URLSearchParams(location.search).get('id');
+          if (id) setSelectedTx(rows.find(row => row.id === id) || null);
+        }
         setError(null);
       })
       .catch((err) => {
@@ -63,14 +70,14 @@ export default function StalledTransactionsPage() {
   return (
     <div>
       <PageHeader
-        title="Stalled Transactions"
+        title="Stalled payments"
         actions={
           <div className="d-flex gap-2">
             <button type="button" className="btn btn-outline-secondary btn-sm" onClick={loadStalled}>
-              <i className="ti ti-refresh me-1" /> Refresh
+              Refresh
             </button>
             <Link href="/admin/transactions" className="btn btn-outline-secondary btn-sm">
-              <i className="ti ti-receipt-2 me-1" /> Ledger
+              Ledger
             </Link>
           </div>
         }
@@ -81,117 +88,60 @@ export default function StalledTransactionsPage() {
           <ErrorState error={error} />
         ) : (
           <DataTable
-            columns={['Transaction ID', 'Corridor & Rail', 'Input Amount', 'Output Amount', 'Stalled Leg & Reason', 'Stalled Since', 'Resolution Actions']}
+            columns={['Payment', 'Inflow', 'Payout', 'Failure', 'Updated', 'Action']}
             rows={stalled}
-            render={(st) => {
-              const isCrypto =
-                Boolean(st.source_network) ||
-                ['USDT', 'USDC', 'BTC', 'ETH', 'SOL'].includes(
-                  (st.input_asset_or_currency || st.input_asset || '').toUpperCase()
-                );
-              const railTag = isCrypto
-                ? `${st.source_network || 'TRC20'} → FX → ${st.destination_type || 'Bank'}`
-                : `${st.input_asset_or_currency || st.input_asset || 'Fiat'} → ${st.destination_type || 'Bank'}`;
-
-              return [
-                <span key="id" className="font-monospace fs-12 text-primary fw-semibold">
-                  {st.id}
-                </span>,
-                <div key="c" className="d-flex flex-column">
-                  <span className="badge bg-light text-dark border font-monospace">
-                    {st.input_asset_or_currency || st.input_asset} → {st.output_currency}
-                  </span>
-                  <span className="text-muted fs-11">{railTag}</span>
-                </div>,
-                <span key="in" className="fw-semibold">
-                  {st.input_amount} {st.input_asset_or_currency || st.input_asset}
-                </span>,
-                <span key="out" className="text-success fw-semibold">
-                  {st.output_amount} {st.output_currency}
-                </span>,
-                <div key="r" className="d-flex flex-column">
-                  <span className="badge bg-danger-subtle text-danger border border-danger-subtle w-fit fs-10 mb-1" style={{ width: 'fit-content' }}>
-                    {st.current_state === 'awaiting_deposit' ? 'LEG 1: INFLOW STALLED' : 'LEG 3: PAYOUT STALLED'}
-                  </span>
-                  <span className="text-danger fs-12">
-                    {st.failure_reason || st.failure_code || 'Provider timeout (awaiting callback)'}
-                  </span>
-                </div>,
-                <span key="d" className="text-muted fs-12">
-                  {fmtDate(st.updated_at || st.created_at)}
-                </span>,
-              <div key="act" className="d-flex align-items-center gap-1">
-                <button
-                  type="button"
-                  className="btn btn-ghost-success btn-icon btn-sm"
-                  onClick={() => {
-                    setSelectedTx(st);
-                    setAction('force_complete');
-                  }}
-                  title="Force Complete (Mark Paid)"
-                >
-                  <i className="ti ti-check fs-lg" />
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost-warning btn-icon btn-sm"
-                  onClick={() => {
-                    setSelectedTx(st);
-                    setAction('retry');
-                  }}
-                  title="Retry Provider Payout"
-                >
-                  <i className="ti ti-refresh fs-lg" />
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost-danger btn-icon btn-sm"
-                  onClick={() => {
-                    setSelectedTx(st);
-                    setAction('reverse');
-                  }}
-                  title="Reverse & Refund"
-                >
-                  <i className="ti ti-arrow-back-up fs-lg" />
-                </button>
-              </div>,
-            ];
-          }}
-        />
+            emptyTitle="No stalled payments"
+            render={st => [
+              <strong key="ref">{st.id}</strong>,
+              `${st.input_amount} ${st.input_asset_or_currency || st.input_asset || ''}`,
+              <strong key="out">{st.output_amount} {st.output_currency}</strong>,
+              <span key="failure" className="text-danger">{st.failure_reason || st.failure_code || st.current_state?.replaceAll('_', ' ')}</span>,
+              fmtDate(st.updated_at || st.created_at),
+              <button key="review" className="btn btn-outline-primary btn-sm" onClick={() => {
+                setReason(''); setAction('retry'); setSelectedTx(st);
+              }}>Resolve</button>,
+            ]}
+          />
         )}
       </Card>
 
       {/* Intervention Modal */}
       {selectedTx && (
         <Modal
-          title={`Intervene: Transaction ${selectedTx.id}`}
+          title={`Payment ${selectedTx.id}`}
           open={Boolean(selectedTx)}
           onClose={() => setSelectedTx(null)}
         >
           <form onSubmit={submitIntervention}>
+            <p className="fw-bold">{selectedTx.output_amount} {selectedTx.output_currency} {selectedTx.recipient_name}</p>
+            <p className="text-danger">{selectedTx.failure_reason || selectedTx.failure_code}</p>
             <div className="mb-3">
-              <label className="form-label fs-13 fw-semibold">Intervention Action</label>
-              <select
+              <label className="form-label fs-13 fw-semibold" htmlFor="payment-action">Action</label>
+              <select id="payment-action"
                 className="form-select"
                 value={action}
                 onChange={(e) => setAction(e.target.value as any)}
               >
-                <option value="retry">Retry Provider (Attempts payout through alternate route)</option>
-                <option value="force_complete">Force Complete (Customer received funds outside automated pipeline)</option>
-                <option value="reverse">Reverse & Refund (Return funds to sender wallet/bank)</option>
+                <option value="retry">Retry payout</option>
+                <option value="force_complete">Mark as paid externally</option>
+                <option value="reverse">Reverse and refund sender</option>
               </select>
+              <p className="mt-2 text-danger" role="status">
+                {action === 'retry' ? 'Check the provider first to avoid paying twice.' :
+                  action === 'reverse' ? 'This reverses the payment and refunds the sender.' :
+                  'Only confirm if the recipient has received the money.'}
+              </p>
             </div>
 
             <div className="mb-3">
-              <label className="form-label fs-13 fw-semibold">Administrative Audit Justification</label>
-              <textarea
+              <label className="form-label fs-13 fw-semibold" htmlFor="payment-reason">Reason</label>
+              <textarea id="payment-reason"
                 className="form-control"
                 rows={3}
-                placeholder="Reason for this exception resolution (e.g. verified on bank portal, partner confirmed failure)…"
+                placeholder="Ticket or bank reference"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 required
-                autoFocus
               />
             </div>
 
@@ -207,9 +157,9 @@ export default function StalledTransactionsPage() {
               <button
                 type="submit"
                 className={`btn btn-sm ${action === 'reverse' ? 'btn-danger' : 'btn-primary'}`}
-                disabled={submitting}
+                disabled={submitting || !reason.trim()}
               >
-                {submitting ? 'Executing…' : 'Confirm Intervention'}
+                {submitting ? 'Executing…' : action === 'retry' ? 'Retry payout' : action === 'reverse' ? 'Reverse and refund' : 'Mark as paid externally'}
               </button>
             </div>
           </form>

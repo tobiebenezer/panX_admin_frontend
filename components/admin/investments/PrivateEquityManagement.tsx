@@ -710,7 +710,7 @@ export function PrivateEquityManagement() {
                 style={peViewMode === 'CUSTOMER_ORDERS' ? { color: '#16B364', borderBottom: '2px solid #16B364' } : undefined}
                 onClick={() => setPeViewMode('CUSTOMER_ORDERS')}
               >
-                <i className="ti ti-users-group me-1" /> Customer PE Commitments &amp; Orders ({orders.length})
+                Commitments ({orders.length})
               </button>
             </li>
             <li className="nav-item">
@@ -720,7 +720,7 @@ export function PrivateEquityManagement() {
                 style={peViewMode === 'FUNDS_PORTFOLIO' ? { color: '#16B364', borderBottom: '2px solid #16B364' } : undefined}
                 onClick={() => setPeViewMode('FUNDS_PORTFOLIO')}
               >
-                <i className="ti ti-briefcase me-1" /> PE Funds &amp; Investee Portfolio ({funds.length})
+                Funds ({funds.length})
               </button>
             </li>
           </ul>
@@ -746,7 +746,7 @@ export function PrivateEquityManagement() {
                 style={{ backgroundColor: '#16B364', borderColor: '#16B364' }}
                 onClick={() => setCreateOrderModal(true)}
               >
-                <i className="ti ti-plus" /> Place PE Order for Customer
+                <i className="ti ti-plus" /> New order
               </button>
             )}
           </div>
@@ -760,11 +760,8 @@ export function PrivateEquityManagement() {
             <div className="card-header bg-white border-bottom p-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
               <div>
                 <h6 className="fw-bold text-dark m-0 fs-14">
-                  <i className="ti ti-user-shield text-success me-1" /> Customer LP Commitments &amp; Uncalled Capital
+                  <i className="ti ti-user-shield text-success me-1" /> Commitments
                 </h6>
-                <span className="text-muted fs-12">
-                  Staff advisors managing limited partner capital calls, distributions, and allocation health
-                </span>
               </div>
               {customerWorkerMetrics && (
                 <span className="badge bg-light text-secondary border font-monospace fs-11">
@@ -866,9 +863,6 @@ export function PrivateEquityManagement() {
                 <h6 className="fw-bold text-dark m-0 fs-14">
                   <i className="ti ti-file-invoice text-success me-1" /> Customer Private Equity Order Stream
                 </h6>
-                <span className="text-muted fs-12">
-                  Institutional subscriptions, capital drawdown execution, and secondary market transfers
-                </span>
               </div>
 
               <div className="d-flex align-items-center gap-2">
@@ -986,7 +980,6 @@ export function PrivateEquityManagement() {
                 <h6 className="fw-bold text-dark m-0 fs-14">
                   <i className="ti ti-briefcase text-success me-1" /> Institutional Private Equity Funds
                 </h6>
-                <span className="text-muted fs-12">Fund vintages, dry powder, and institutional investor multiples</span>
               </div>
             </div>
 
@@ -1055,7 +1048,6 @@ export function PrivateEquityManagement() {
             <h6 className="fw-bold text-dark m-0 fs-14">
               <i className="ti ti-building text-primary me-1" /> Portfolio Investee Companies
             </h6>
-            <span className="text-muted fs-12">Growth metrics, board governance, MOIC multiples, and valuation audits</span>
           </div>
           <span className="badge rounded-pill bg-light text-secondary border font-monospace">
             {filteredInvestees.length} Direct Investments
@@ -1233,7 +1225,7 @@ export function PrivateEquityManagement() {
                 onChange={(e) => setNewOrderForm({ ...newOrderForm, notes: e.target.value })}
               />
               <span className="text-muted fs-11 mt-1 d-block">
-                Orders &ge; $1,000,000 automatically route to Dual-Control 4-Eyes quorum before settlement.
+                Orders of $1M or more require a second approver.
               </span>
             </div>
 
@@ -1298,7 +1290,7 @@ export function PrivateEquityManagement() {
                 />
               </div>
               <span className="text-muted fs-11 mt-1 d-block">
-                Calls will debit client omnibus cash escrow and credit fund investment reserves.
+                Calls move cash from client escrow to fund reserves.
               </span>
             </div>
 

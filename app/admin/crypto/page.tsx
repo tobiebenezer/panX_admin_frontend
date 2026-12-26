@@ -220,26 +220,21 @@ export default function AdminCryptoPage() {
   return (
     <div>
       <PageHeader
-        title="Crypto Networks &amp; Custody Pools"
-        badge={
-          <span className="badge bg-primary-subtle text-primary border border-primary-subtle">
-            Zero-Gas Pass-Through &middot; Custodian Omnibus
-          </span>
-        }
+        title="Crypto custody"
         actions={
           <div className="d-flex align-items-center gap-2">
             <button type="button" className="btn btn-outline-secondary btn-sm" onClick={loadData}>
-              <i className="ti ti-refresh me-1" /> Refresh
+              Refresh
             </button>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => setAllocateOpen(true)}>
-              <i className="ti ti-plus me-1" /> Allocate Address
+              Assign address
             </button>
           </div>
         }
       />
 
       {/* KPI Cards */}
-      <div className="row g-3 mb-4">
+      <div className="row g-3 mb-4 metric-row">
         <div className="col-12 col-md-3">
           <div className="card border-0 shadow-sm p-3">
             <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Supported Chains</div>
@@ -249,23 +244,21 @@ export default function AdminCryptoPage() {
         </div>
         <div className="col-12 col-md-3">
           <div className="card border-0 shadow-sm p-3">
-            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Total Assigned Addresses</div>
+            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Addresses</div>
             <div className="fs-22 fw-bold text-primary">{totalAddresses || addresses.length}</div>
-            <div className="fs-12 text-muted mt-1">Direct custodian omnibus mapping</div>
           </div>
         </div>
         <div className="col-12 col-md-3">
           <div className="card border-0 shadow-sm p-3">
-            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Pass-Through Model</div>
+            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Gas fees</div>
             <div className="fs-22 fw-bold text-success">Zero Gas</div>
             <div className="fs-12 text-muted mt-1">Custodian managed liquidity</div>
           </div>
         </div>
         <div className="col-12 col-md-3">
           <div className="card border-0 shadow-sm p-3">
-            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Settlement Speed SLA</div>
+            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Settlement SLA</div>
             <div className="fs-22 fw-bold text-dark">&lt; 2 Minutes</div>
-            <div className="fs-12 text-muted mt-1">Instant FX corridor conversion</div>
           </div>
         </div>
       </div>
@@ -280,7 +273,7 @@ export default function AdminCryptoPage() {
             }`}
             onClick={() => setActiveTab('networks')}
           >
-            <i className="ti ti-binary-tree me-2" /> Network Pools &amp; Custody Posture
+            Networks
           </button>
         </li>
         <li className="nav-item">
@@ -291,7 +284,7 @@ export default function AdminCryptoPage() {
             }`}
             onClick={() => setActiveTab('addresses')}
           >
-            <i className="ti ti-address-book me-2" /> Allocated User Addresses Directory
+            Addresses
           </button>
         </li>
       </ul>
@@ -500,9 +493,6 @@ export default function AdminCryptoPage() {
           <div className="p-3 bg-light rounded-3 mb-3 fs-12">
             <div className="d-flex align-items-center gap-1 text-primary fw-semibold mb-1">
               <i className="ti ti-info-circle" /> Provider Pass-Through Routing
-            </div>
-            <div className="text-muted">
-              The address will be deterministically provisioned from Quidax Custody Omnibus. Deposits are settled under 2 minutes with zero gas fee management required on your infrastructure.
             </div>
           </div>
 

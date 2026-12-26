@@ -187,7 +187,7 @@ export default function AdminKycPage() {
   return (
     <div>
       <PageHeader
-        title="Identity & Business Review"
+        title="Verification"
         breadcrumb="KYC & AML"
         actions={
           <div className="d-flex gap-2">
@@ -329,7 +329,7 @@ export default function AdminKycPage() {
           bodyClassName="row g-4"
           actions={
             <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setDetail(null)}>
-              <i className="ti ti-x me-1" /> Close
+              Close
             </button>
           }
         >
@@ -396,7 +396,7 @@ export default function AdminKycPage() {
                 </div>
               </div>
               <button type="submit" className="btn btn-primary btn-sm mt-3">
-                <i className="ti ti-check me-1" /> Submit review
+                Submit review
               </button>
             </form>
           </div>

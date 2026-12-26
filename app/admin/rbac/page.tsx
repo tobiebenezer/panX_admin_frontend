@@ -369,7 +369,7 @@ export default function AdminRBACPage() {
   return (
     <div>
       <PageHeader
-        title="Role & Permission Manager"
+        title="Roles and permissions"
         actions={
           <div className="d-flex gap-2">
             <button
@@ -377,10 +377,10 @@ export default function AdminRBACPage() {
               className="btn btn-primary btn-sm d-flex align-items-center gap-1 shadow-sm"
               onClick={() => setCreateRoleOpen(true)}
             >
-              <i className="ti ti-plus" /> New Custom Role
+              <i className="ti ti-plus" /> New role
             </button>
             <Link href="/admin/people" className="btn btn-outline-secondary btn-sm">
-              <i className="ti ti-users me-1" /> People &amp; On-Call
+              On-call staff
             </Link>
           </div>
         }
@@ -473,14 +473,14 @@ export default function AdminRBACPage() {
                   className={`btn ${activeTab === 'matrix' ? 'btn-primary' : 'btn-outline-secondary'}`}
                   onClick={() => setActiveTab('matrix')}
                 >
-                  <i className="ti ti-lock-access me-1" /> Permissions
+                  Permissions
                 </button>
                 <button
                   type="button"
                   className={`btn ${activeTab === 'staff' ? 'btn-primary' : 'btn-outline-secondary'}`}
                   onClick={() => setActiveTab('staff')}
                 >
-                  <i className="ti ti-users me-1" /> Assigned Staff ({currentStaffList.length})
+                  Assigned Staff ({currentStaffList.length})
                 </button>
               </div>
             </div>

@@ -76,7 +76,6 @@ export function OrdersAndCustody({
             <h6 className="fw-bold text-dark m-0 fs-14">
               <i className="ti ti-receipt text-success me-1" /> Live Execution Venue Order Stream
             </h6>
-            <span className="text-muted fs-12">Straight-through processing routed to CSCS, DriveWealth, and Chapel Hill Denham</span>
           </div>
           <span className="badge rounded-pill bg-light text-secondary border font-monospace">
             {orders.length} Recent Fills
@@ -213,6 +212,7 @@ export function OrdersAndCustody({
                         type="button"
                         className="btn btn-sm btn-outline-success py-0 px-2 fs-11"
                         style={{ borderColor: '#16B364', color: '#16B364' }}
+                        disabled={d.status !== 'READY_TO_DISTRIBUTE'}
                         onClick={() => onOpenDividendModal?.(d)}
                       >
                         Distribute

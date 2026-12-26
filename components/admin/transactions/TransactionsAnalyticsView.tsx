@@ -67,7 +67,6 @@ export function TransactionsAnalyticsView() {
             <div className="d-flex justify-content-between align-items-center mb-3">
               <div>
                 <h6 className="fw-bold mb-0 text-dark">Intraday GTV Velocity ($ / Hour)</h6>
-                <span className="text-muted fs-12">Settled gross transaction volume cadence across all active settlement rails</span>
               </div>
               <span className="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 fs-11">
                 Live Feed
@@ -83,7 +82,6 @@ export function TransactionsAnalyticsView() {
           <Card className="p-3 shadow-sm border-0 h-100">
             <div className="mb-3">
               <h6 className="fw-bold mb-0 text-dark">Payment Rail Share</h6>
-              <span className="text-muted fs-12">Settlement volume split by underlying switch</span>
             </div>
             <div style={{ height: 210 }}>
               <DoughnutChart labels={railsLabels} values={railsShares} colors={railsColors} />
@@ -104,7 +102,6 @@ export function TransactionsAnalyticsView() {
           <Card className="p-3 shadow-sm border-0 h-100">
             <div className="mb-3">
               <h6 className="fw-bold mb-0 text-dark">Corridor Volume Distribution (24h)</h6>
-              <span className="text-muted fs-12">USD equivalent settled per active trading corridor</span>
             </div>
             <div style={{ height: 240 }}>
               <BarChart labels={corridorLabels} data={corridorVolumes} color="#16B364" />
@@ -117,7 +114,6 @@ export function TransactionsAnalyticsView() {
             <div className="d-flex justify-content-between align-items-center mb-3">
               <div>
                 <h6 className="fw-bold mb-0 text-dark">Corridor Operational Health</h6>
-                <span className="text-muted fs-12">Real-time throughput, SLA latency and switch telemetry</span>
               </div>
             </div>
             <div className="table-responsive">

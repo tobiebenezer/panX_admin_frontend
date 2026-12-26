@@ -32,8 +32,7 @@ export function SystemArchitectureTelemetryView() {
       <Card className="p-3 shadow-sm border-0">
         <div className="d-flex justify-content-between align-items-center mb-3">
           <div>
-            <h6 className="fw-bold mb-0 text-dark">Backend Process Daemons & Microservice Supervisions</h6>
-            <span className="text-muted fs-12">Systemd and supervisord managed core processes</span>
+            <h6 className="fw-bold mb-0 text-dark">Processes</h6>
           </div>
           <span className="badge bg-success-subtle text-success px-2 py-1 fs-11">All Daemons Up</span>
         </div>
@@ -83,8 +82,7 @@ export function SystemArchitectureTelemetryView() {
       <Card className="p-3 shadow-sm border-0">
         <div className="d-flex justify-content-between align-items-center mb-3">
           <div>
-            <h6 className="fw-bold mb-0 text-dark">Provider Circuit Breaker & Failover Topology</h6>
-            <span className="text-muted fs-12">Automated downstream fault isolation and zero-downtime routing</span>
+            <h6 className="fw-bold mb-0 text-dark">Provider failover</h6>
           </div>
         </div>
         <div className="table-responsive">
@@ -133,7 +131,6 @@ export function SystemArchitectureTelemetryView() {
           <Card className="p-3 shadow-sm border-0 h-100">
             <div className="mb-3">
               <h6 className="fw-bold mb-0 text-dark">PostgreSQL Connection Pool Allocation</h6>
-              <span className="text-muted fs-12">SQLAlchemy async engine connection reuse slots</span>
             </div>
             <div style={{ height: 230 }}>
               <BarChart labels={dbPoolLabels} data={dbPoolSlots} color="#16B364" />
@@ -150,7 +147,6 @@ export function SystemArchitectureTelemetryView() {
           <Card className="p-3 shadow-sm border-0 h-100">
             <div className="mb-3">
               <h6 className="fw-bold mb-0 text-dark">Redis Cache & Celery Broker Footprint</h6>
-              <span className="text-muted fs-12">In-memory quotation buffer and task queue depth</span>
             </div>
             <div style={{ height: 230 }}>
               <LineChart labels={redisHours} data={redisMemoryMB} label="Redis Mem (MB)" color="#16B364" />

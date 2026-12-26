@@ -195,12 +195,11 @@ export default function ReconciliationPage() {
   };
 
   return (
-    <div className="container-fluid pb-5">
+    <div className="workspace-page">
       {/* Title */}
       <div className="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
         <div>
-          <h4 className="fw-bold fs-20 text-dark m-0">Reconciliation Desk</h4>
-          <small className="text-muted fs-12">Automated multi-rail matching between internal double-entry ledger and upstream partner statements.</small>
+          <h1 className="page-main-title">Reconciliation</h1>
         </div>
 
         <div className="d-flex align-items-center gap-2">
@@ -218,46 +217,6 @@ export default function ReconciliationPage() {
         </div>
       </div>
 
-      {/* Overview Cards */}
-      <div className="row g-3 mb-4">
-        <div className="col-md-3 col-6">
-          <div className="card border shadow-none rounded-3 p-3 bg-white h-100">
-            <span className="text-secondary fs-12 d-block">Open Exceptions</span>
-            <div className="d-flex align-items-baseline gap-2 mt-1">
-              <span className="fs-22 fw-bold text-dark">{exceptions.length}</span>
-              <span className="fs-12 text-muted">mismatches</span>
-            </div>
-          </div>
-        </div>
-        <div className="col-md-3 col-6">
-          <div className="card border shadow-none rounded-3 p-3 bg-white h-100">
-            <span className="text-secondary fs-12 d-block">Stalled</span>
-            <div className="d-flex align-items-baseline gap-2 mt-1">
-              <span className="fs-22 fw-bold text-dark">2</span>
-              <span className="fs-12 text-muted">&gt; 60 mins</span>
-            </div>
-          </div>
-        </div>
-        <div className="col-md-3 col-6">
-          <div className="card border shadow-none rounded-3 p-3 bg-white h-100">
-            <span className="text-secondary fs-12 d-block">Auto-Reconciled</span>
-            <div className="d-flex align-items-baseline gap-2 mt-1">
-              <span className="fs-22 fw-bold text-success">99.9%</span>
-              <span className="fs-12 text-muted">matched</span>
-            </div>
-          </div>
-        </div>
-        <div className="col-md-3 col-6">
-          <div className="card border shadow-none rounded-3 p-3 bg-white h-100">
-            <span className="text-secondary fs-12 d-block">Pending Refunds</span>
-            <div className="d-flex align-items-baseline gap-2 mt-1">
-              <span className="fs-22 fw-bold text-dark">1</span>
-              <span className="fs-12 text-muted">in review</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
       {/* Main Tabs */}
       <div className="card border-0 shadow-sm rounded-3 mb-4">
         <div className="card-header bg-white border-bottom p-0">
@@ -267,7 +226,7 @@ export default function ReconciliationPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'exceptions' ? 'active text-warning' : 'text-muted'}`}
                 onClick={() => setActiveTab('exceptions')}
               >
-                <i className="ti ti-alert-triangle me-1" /> Reconciliation Exceptions ({exceptions.length})
+                Exceptions ({exceptions.length})
               </button>
             </li>
             <li className="nav-item">
@@ -275,7 +234,7 @@ export default function ReconciliationPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'records' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setActiveTab('records')}
               >
-                <i className="ti ti-arrows-diff me-1" /> Side-by-Side Provider Records
+                Compare records
               </button>
             </li>
             <li className="nav-item">
@@ -283,7 +242,7 @@ export default function ReconciliationPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'stalled' ? 'active text-danger' : 'text-muted'}`}
                 onClick={() => setActiveTab('stalled')}
               >
-                <i className="ti ti-hourglass-empty me-1" /> Stalled Queue & Escalation
+                Stalled payments
               </button>
             </li>
           </ul>
@@ -352,7 +311,7 @@ export default function ReconciliationPage() {
                             title="Re-query provider API"
                             onClick={() => handleOpenAction(ex, 're-query')}
                           >
-                            <i className="ti ti-refresh me-1" /> Re-Query
+                            Re-Query
                           </button>
                           <button
                             type="button"
@@ -360,7 +319,7 @@ export default function ReconciliationPage() {
                             title="Match Bank Session ID"
                             onClick={() => handleOpenAction(ex, 'match')}
                           >
-                            <i className="ti ti-link me-1" /> Match
+                            Match
                           </button>
                           {ex.issue.includes('Commission Delta') ? (
                             <button
@@ -369,7 +328,7 @@ export default function ReconciliationPage() {
                               title="Write off micro-variance"
                               onClick={() => handleOpenAction(ex, 'write-off')}
                             >
-                              <i className="ti ti-calculator me-1" /> Write-Off
+                              Write-Off
                             </button>
                           ) : (
                             <button
@@ -378,7 +337,7 @@ export default function ReconciliationPage() {
                               title="Refund to customer wallet"
                               onClick={() => handleOpenAction(ex, 'refund')}
                             >
-                              <i className="ti ti-arrow-back-up me-1" /> Refund
+                              Refund
                             </button>
                           )}
                           <button
@@ -568,7 +527,7 @@ export default function ReconciliationPage() {
                 {actionModal.type === 'match' && (
                   <div>
                     <p className="text-muted fs-13 mb-3">
-                      Manually bind this transaction to a verified bank settlement session from NIBSS or clearing bank statement.
+                      Link to a verified bank settlement.
                     </p>
                     <div className="mb-3">
                       <label className="form-label fs-12 fw-medium text-dark">Bank Session ID / NIBSS RRN</label>
@@ -607,7 +566,7 @@ export default function ReconciliationPage() {
                 {actionModal.type === 'write-off' && (
                   <div>
                     <p className="text-muted fs-13 mb-3">
-                      Record a micro-variance write-off to the operational fee expense ledger for delta between quoted fee and broker execution fee.
+                      Write off the difference as a fee expense.
                     </p>
                     <div className="mb-3">
                       <label className="form-label fs-12 fw-medium text-dark">Variance Reason</label>

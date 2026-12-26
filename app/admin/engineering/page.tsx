@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
+import { Modal } from '@/components/ui';
 import { useToast } from '@/components/Toast';
 import { InternalNotesDrawer } from '@/components/admin/InternalNotesDrawer';
 
@@ -42,7 +42,7 @@ export default function EngineeringConsolePage() {
   const [flags, setFlags] = useState([
     { id: 'flag_us_stocks_fractional', name: 'Fractional US Stock Trading', enabled: true, rollout: 100 },
     { id: 'flag_instant_nip_payouts', name: 'Instant NIP Direct Rail Payouts', enabled: true, rollout: 100 },
-    { id: 'flag_virtual_card_issuing', name: 'Virtual Dollar Mastercards', enabled: false, rollout: 10 },
+    { id: 'flag_virtual_card_issuing', name: 'Virtual Dollar Mastercards', enabled: false, rollout: 0 },
   ]);
 
   // Operational Action Modal
@@ -77,11 +77,11 @@ export default function EngineeringConsolePage() {
       if (actionModal.type === 'retry_job' && actionModal.job) {
         const jId = actionModal.job.id;
         setJobs((prev) => prev.filter((item) => item.id !== jId));
-        toast('success', `Job ${jId} re-injected into ${actionModal.job.queue} with ${retryBackoff} execution.`);
+        toast('success', `Sandbox retry: ${jId} (${retryBackoff})`);
       } else if (actionModal.type === 'discard_job' && actionModal.job) {
         const jId = actionModal.job.id;
         setJobs((prev) => prev.filter((item) => item.id !== jId));
-        toast('info', `Job ${jId} archived to discarded queue.`);
+        toast('info', `Archived ${jId}: ${discardReason}`);
       } else if (actionModal.type === 'edit_flag' && actionModal.flag) {
         const fId = actionModal.flag.id;
         setFlags((prev) =>
@@ -108,113 +108,29 @@ export default function EngineeringConsolePage() {
   };
 
   return (
-    <div className="container-fluid pb-5">
-      {/* Title */}
-      <div className="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
-        <div>
-          <h4 className="fw-bold fs-20 text-dark m-0">Engineering Console</h4>
-        </div>
-
-        <div className="d-flex align-items-center gap-2">
-          <Link href="/admin/control-plane" className="btn btn-outline-danger btn-sm d-flex align-items-center gap-1">
-            <i className="ti ti-flame" /> Emergency Controls
-          </Link>
-          <Link href="/admin/approvals" className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
-            <i className="ti ti-checklist" /> Approvals
-          </Link>
-        </div>
+    <div className="workspace-page">
+      <h1 className="page-main-title mb-3">Sandbox</h1>
+      <div className="console-tabs" role="group" aria-label="Developer tools">
+        {([
+          ['health', 'Services'], ['dlq', `Failed jobs (${jobs.length})`],
+          ['flags', 'Feature flags'], ['migrations', 'Migrations'],
+        ] as const).map(([key, label]) => (
+          <button key={key} aria-pressed={key === activeTab} onClick={() => setActiveTab(key)}>{label}</button>
+        ))}
       </div>
-
-      {/* Health Overview */}
-      <div className="row g-3 mb-4">
-        <div className="col-md-3 col-6">
-          <div className="card border shadow-none rounded-3 p-3 bg-white h-100">
-            <span className="text-secondary fs-12 d-block">Services</span>
-            <div className="d-flex align-items-baseline gap-2 mt-1">
-              <span className="fs-22 fw-bold text-success">12 / 12</span>
-              <span className="fs-12 text-muted">healthy</span>
-            </div>
-          </div>
-        </div>
-        <div className="col-md-3 col-6">
-          <div className="card border shadow-none rounded-3 p-3 bg-white h-100">
-            <span className="text-secondary fs-12 d-block">Active Workers</span>
-            <div className="d-flex align-items-baseline gap-2 mt-1">
-              <span className="fs-22 fw-bold text-dark">48</span>
-              <span className="fs-12 text-muted">consumers</span>
-            </div>
-          </div>
-        </div>
-        <div className="col-md-3 col-6">
-          <div className="card border shadow-none rounded-3 p-3 bg-white h-100">
-            <span className="text-secondary fs-12 d-block">Dead-Letter Queue</span>
-            <div className="d-flex align-items-baseline gap-2 mt-1">
-              <span className="fs-22 fw-bold text-dark">{jobs.length}</span>
-              <span className="fs-12 text-muted">stalled</span>
-            </div>
-          </div>
-        </div>
-        <div className="col-md-3 col-6">
-          <div className="card border shadow-none rounded-3 p-3 bg-white h-100">
-            <span className="text-secondary fs-12 d-block">Current Release</span>
-            <div className="d-flex align-items-baseline gap-2 mt-1">
-              <span className="fs-20 fw-bold font-monospace text-dark">v2.4.12</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Tabs */}
-      <div className="card border-0 shadow-sm rounded-3 mb-4">
-        <div className="card-header bg-white border-bottom p-0">
-          <ul className="nav nav-tabs nav-tabs-custom border-0 px-3">
-            <li className="nav-item">
-              <button
-                className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'health' ? 'active text-primary' : 'text-muted'}`}
-                onClick={() => setActiveTab('health')}
-              >
-                <i className="ti ti-server me-1" /> Core Service Telemetry
-              </button>
-            </li>
-            <li className="nav-item">
-              <button
-                className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'dlq' ? 'active text-primary' : 'text-muted'}`}
-                onClick={() => setActiveTab('dlq')}
-              >
-                <i className="ti ti-refresh-alert me-1" /> Dead-Letter Queue ({jobs.length})
-              </button>
-            </li>
-            <li className="nav-item">
-              <button
-                className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'flags' ? 'active text-primary' : 'text-muted'}`}
-                onClick={() => setActiveTab('flags')}
-              >
-                <i className="ti ti-toggle-right me-1" /> Feature Flags ({flags.length})
-              </button>
-            </li>
-            <li className="nav-item">
-              <button
-                className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'migrations' ? 'active text-primary' : 'text-muted'}`}
-                onClick={() => setActiveTab('migrations')}
-              >
-                <i className="ti ti-database me-1" /> Database Migrations
-              </button>
-            </li>
-          </ul>
-        </div>
-
-        <div className="card-body p-4">
+      <div className="card">
+        <div className="card-body p-3">
           {activeTab === 'health' && (
             <div className="table-responsive">
               <table className="table table-hover align-middle mb-0 fs-13">
                 <thead className="table-light fs-12 text-muted">
                   <tr>
-                    <th>Service Name</th>
-                    <th>Runtime / Cluster</th>
+                    <th>Service</th>
+                    <th>Runtime</th>
                     <th>Uptime</th>
                     <th>Latency (p50 / p99)</th>
-                    <th>Error Rate</th>
-                    <th>Health Status</th>
+                    <th>Errors</th>
+                    <th>Status</th>
                     <th className="text-end">Action</th>
                   </tr>
                 </thead>
@@ -242,7 +158,7 @@ export default function EngineeringConsolePage() {
                           className="btn btn-outline-secondary btn-sm"
                           onClick={() => toast('info', `Probed ${s.name}: HTTP 200 OK (${s.latency.split('/')[0].trim()})`)}
                         >
-                          Ping Probe
+                          Ping
                         </button>
                       </td>
                     </tr>
@@ -257,12 +173,12 @@ export default function EngineeringConsolePage() {
               <table className="table table-hover align-middle mb-0 fs-13">
                 <thead className="table-light fs-12 text-muted">
                   <tr>
-                    <th>Job ID / Queue</th>
-                    <th>Payload Preview</th>
-                    <th>Failure Root Cause</th>
+                    <th>Job</th>
+                    <th>Payload</th>
+                    <th>Error</th>
                     <th>Attempts</th>
-                    <th>Failed Time</th>
-                    <th className="text-end">Intervention</th>
+                    <th>Failed</th>
+                    <th className="text-end">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -273,9 +189,10 @@ export default function EngineeringConsolePage() {
                         <small className="text-muted font-monospace">{j.queue}</small>
                       </td>
                       <td>
-                        <code className="fs-11 text-break p-1 bg-light rounded" style={{ maxWidth: 320, display: 'inline-block' }}>
-                          {j.payload}
-                        </code>
+                        <details className="job-payload">
+                          <summary>JSON</summary>
+                          <pre>{JSON.stringify(JSON.parse(j.payload), null, 2)}</pre>
+                        </details>
                       </td>
                       <td className="text-danger fw-semibold fs-12">{j.failedReason}</td>
                       <td className="font-monospace">{j.attemptCount} tries</td>
@@ -288,12 +205,12 @@ export default function EngineeringConsolePage() {
                             title="Retry job execution"
                             onClick={() => handleOpenAction('retry_job', j)}
                           >
-                            <i className="ti ti-refresh me-1" /> Retry
+                            Retry
                           </button>
                           <button
                             type="button"
                             className="btn btn-outline-danger"
-                            title="Discard poison job"
+                            title="Archive job"
                             onClick={() => handleOpenAction('discard_job', j)}
                           >
                             <i className="ti ti-trash" />
@@ -314,7 +231,7 @@ export default function EngineeringConsolePage() {
                     <tr>
                       <td colSpan={6} className="text-center py-4 text-muted">
                         <i className="ti ti-circle-check fs-24 text-success d-block mb-1" />
-                        Dead-Letter Queue is empty. All workers consuming cleanly.
+                        No failed jobs.
                       </td>
                     </tr>
                   )}
@@ -326,25 +243,25 @@ export default function EngineeringConsolePage() {
           {activeTab === 'flags' && (
             <div className="d-flex flex-column gap-3">
               {flags.map((f) => (
-                <div key={f.id} className="p-3 border rounded-3 bg-white d-flex align-items-center justify-content-between">
+                <div key={f.id} className="d-flex flex-wrap gap-2 align-items-center justify-content-between border-bottom py-3">
                   <div>
                     <h6 className="fw-bold text-dark m-0">{f.name}</h6>
-                    <small className="text-muted font-monospace">{f.id} · Rollout: {f.rollout}%</small>
+                    <small className="text-muted font-monospace">{f.id}</small>
                   </div>
                   <div className="d-flex align-items-center gap-2">
                     <button
                       type="button"
                       className={`btn btn-sm ${f.enabled ? 'btn-success' : 'btn-outline-secondary'}`}
-                      onClick={() => toggleFlagStatus(f.id)}
+                      aria-label={f.name} aria-pressed={f.enabled} onClick={() => toggleFlagStatus(f.id)}
                     >
-                      {f.enabled ? 'ENABLED' : 'DISABLED'}
+                      {f.enabled ? 'On' : 'Off'}
                     </button>
                     <button
                       type="button"
                       className="btn btn-sm btn-outline-primary"
                       onClick={() => handleOpenAction('edit_flag', undefined, f)}
                     >
-                      Configure Rollout
+                      Rollout {f.rollout}%
                     </button>
                   </div>
                 </div>
@@ -355,8 +272,8 @@ export default function EngineeringConsolePage() {
           {activeTab === 'migrations' && (
             <div className="p-4 bg-light rounded text-center text-muted">
               <i className="ti ti-database fs-36 d-block mb-2 text-primary" />
-              <h6 className="fw-bold text-dark mb-1">Database Schema Version 20261009_02_ledger</h6>
-              <p className="fs-13 mb-0">148 PostgreSQL migrations applied with zero downtime replication.</p>
+              <h6 className="fw-bold text-dark mb-1">Schema 20261009_02_ledger</h6>
+              <p className="fs-13 mb-0">148 migrations</p>
             </div>
           )}
         </div>
@@ -364,28 +281,9 @@ export default function EngineeringConsolePage() {
 
       {/* Operational Modal */}
       {actionModal.isOpen && (
-        <div
-          className="modal fade show d-block"
-          tabIndex={-1}
-          style={{ backgroundColor: 'rgba(15, 23, 42, 0.7)', backdropFilter: 'blur(3px)', zIndex: 1060 }}
-          onClick={() => setActionModal({ isOpen: false, type: 'retry_job' })}
-        >
-          <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-content shadow-lg border-0 rounded-3">
-              <div className="modal-header bg-light py-3 px-4 border-bottom">
-                <h5 className="modal-title fw-bold fs-16 text-dark m-0">
-                  {actionModal.type === 'retry_job' && 'Retry Dead-Letter Queue Job'}
-                  {actionModal.type === 'discard_job' && 'Discard / Archive Poison Job'}
-                  {actionModal.type === 'edit_flag' && `Configure Feature Rollout: ${actionModal.flag?.name}`}
-                </h5>
-                <button
-                  type="button"
-                  className="btn-close"
-                  onClick={() => setActionModal({ isOpen: false, type: 'retry_job' })}
-                />
-              </div>
-
-              <div className="modal-body p-4 fs-13">
+        <Modal open onClose={() => setActionModal({ isOpen: false, type: 'retry_job' })}
+          title={actionModal.type === 'retry_job' ? `Retry ${actionModal.job?.id}` :
+            actionModal.type === 'discard_job' ? 'Archive job' : `Rollout: ${actionModal.flag?.name}`}>
                 {actionModal.type === 'retry_job' && actionModal.job && (
                   <div>
                     <div className="p-2 bg-light rounded mb-3">
@@ -393,15 +291,15 @@ export default function EngineeringConsolePage() {
                       <div><strong>Failed:</strong> {actionModal.job.failedReason}</div>
                     </div>
                     <div className="mb-3">
-                      <label className="form-label fs-12 fw-medium text-dark">Retry Execution Schedule</label>
+                      <label className="form-label fs-12 fw-medium text-dark">Retry</label>
                       <select
                         className="form-select form-select-sm"
                         value={retryBackoff}
                         onChange={(e) => setRetryBackoff(e.target.value)}
                       >
-                        <option value="immediate">Immediate Dispatch (Now)</option>
-                        <option value="5m exponential backoff">5 Minutes Exponential Backoff</option>
-                        <option value="15m delay">15 Minutes Delayed Window</option>
+                        <option value="immediate">Now</option>
+                        <option value="5m exponential backoff">5 min backoff</option>
+                        <option value="15m delay">In 15 min</option>
                       </select>
                     </div>
                   </div>
@@ -410,10 +308,10 @@ export default function EngineeringConsolePage() {
                 {actionModal.type === 'discard_job' && actionModal.job && (
                   <div>
                     <p className="text-muted fs-13 mb-3">
-                      Permanently remove job <strong className="font-monospace text-dark">{actionModal.job.id}</strong> from active retry loops and store in dead-letter archives.
+                      Stop retries for <strong className="font-monospace text-dark">{actionModal.job.id}</strong> and archive it.
                     </p>
                     <div className="mb-3">
-                      <label className="form-label fs-12 fw-medium text-dark">Discard Reason</label>
+                      <label className="form-label fs-12 fw-medium text-dark">Reason</label>
                       <select
                         className="form-select form-select-sm"
                         value={discardReason}
@@ -431,7 +329,7 @@ export default function EngineeringConsolePage() {
                   <div>
                     <div className="mb-3">
                       <label className="form-label fs-12 fw-medium text-dark d-flex justify-content-between">
-                        <span>Rollout Percentage:</span>
+                        <span>Rollout</span>
                         <strong>{targetRollout}%</strong>
                       </label>
                       <input
@@ -444,12 +342,10 @@ export default function EngineeringConsolePage() {
                         onChange={(e) => setTargetRollout(parseInt(e.target.value, 10))}
                       />
                     </div>
-                    <div className="p-2 border rounded bg-white text-muted fs-12">
-                      When set to {targetRollout}%, hashed customer UUIDs within this bucket will receive this feature flag in their client payload.
+                    <div className="text-muted fs-13">Sandbox only.
                     </div>
                   </div>
                 )}
-              </div>
 
               <div className="modal-footer bg-light py-3 px-4 border-top d-flex justify-content-between">
                 <button
@@ -465,12 +361,10 @@ export default function EngineeringConsolePage() {
                   className={`btn btn-sm ${actionModal.type === 'discard_job' ? 'btn-danger' : 'btn-primary'}`}
                   onClick={handleExecuteAction}
                 >
-                  {isSubmitting ? 'Processing...' : 'Confirm & Apply'}
+                  {isSubmitting ? 'Processing...' : actionModal.type === 'retry_job' ? 'Retry' : actionModal.type === 'discard_job' ? 'Archive' : 'Apply rollout'}
                 </button>
               </div>
-            </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Internal Notes Drawer */}

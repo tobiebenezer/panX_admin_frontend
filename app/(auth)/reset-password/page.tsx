@@ -37,7 +37,7 @@ export default function ResetPasswordPage() {
     <>
       <div className="mb-4">
         <h1>Set a new password</h1>
-        <p className="text-muted fs-14">Enter the code you received and choose a strong password</p>
+        <p className="text-muted fs-14">Enter your code and new password.</p>
       </div>
 
       {error ? (

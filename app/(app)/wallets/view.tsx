@@ -150,7 +150,7 @@ export default function WalletsView() {
               setOptInOpen(true);
             }}
           >
-            Open wallet via SMS
+            Open wallet
           </button>
         }
       />
@@ -258,7 +258,6 @@ export default function WalletsView() {
               <h4 className="card-title fs-15 fw-semibold mb-0">
                 Statement · {String(statement.currency || '')} Wallet
               </h4>
-              <p className="text-muted fs-12 mb-0">Audited transaction ledger records and settlements</p>
             </div>
             <button
               type="button"
@@ -300,8 +299,7 @@ export default function WalletsView() {
       {withdraw ? (
         <div id="withdrawSection" className="card shadow-sm border-0 mb-4">
           <div className="card-header border-0 pb-2">
-            <h4 className="card-title fs-15 fw-semibold mb-0">Withdraw from Wallet</h4>
-            <p className="text-muted fs-12 mb-0">Transfer funds to a verified local beneficiary or bank node</p>
+            <h4 className="card-title fs-15 fw-semibold mb-0">Withdraw</h4>
           </div>
           <div className="card-body">
             <form onSubmit={submitWithdraw}>
@@ -398,9 +396,6 @@ export default function WalletsView() {
         title="Open a Fiat Wallet"
         width="460px"
       >
-        <p className="text-muted fs-13 mb-3">
-          We&apos;ll send a one-time code to your verified phone number to activate wallet access (including USSD).
-        </p>
         {optInError ? (
           <div className="alert alert-danger d-flex align-items-center mb-3" role="alert">
             <i className="ti ti-alert-circle me-2 fs-18 flex-shrink-0" />
@@ -414,7 +409,7 @@ export default function WalletsView() {
               disabled={optInBusy}
               onClick={startOptIn}
             >
-              <i className="ti ti-message-dots me-1" /> Send Activation Code
+              Send code
             </button>
           </div>
         ) : (
@@ -426,7 +421,7 @@ export default function WalletsView() {
                 disabled={optInBusy || otp.length < 6}
                 onClick={verifyOptIn}
               >
-                <i className="ti ti-shield-check me-1" /> Verify &amp; Open Wallet
+                <i className="ti ti-shield-check me-1" /> Verify and open wallet
               </button>
             </div>
           </div>

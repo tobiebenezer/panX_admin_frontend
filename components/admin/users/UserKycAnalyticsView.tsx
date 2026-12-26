@@ -65,7 +65,6 @@ export function UserKycAnalyticsView() {
             <div className="d-flex justify-content-between align-items-center mb-3">
               <div>
                 <h6 className="fw-bold mb-0 text-dark">Customer Acquisition Velocity</h6>
-                <span className="text-muted fs-12">New retail versus corporate accounts activated monthly</span>
               </div>
               <span className="badge bg-success-subtle text-success px-2 py-1 fs-11">Healthy Organic Flow</span>
             </div>
@@ -79,7 +78,6 @@ export function UserKycAnalyticsView() {
           <Card className="p-3 shadow-sm border-0 h-100">
             <div className="mb-3">
               <h6 className="fw-bold mb-0 text-dark">Identity & KYC Tier Split</h6>
-              <span className="text-muted fs-12">Compliance verification status of user base</span>
             </div>
             <div style={{ height: 210 }}>
               <DoughnutChart labels={tierLabels} values={tierShares} colors={tierColors} />
@@ -99,7 +97,6 @@ export function UserKycAnalyticsView() {
           <Card className="p-3 shadow-sm border-0 h-100">
             <div className="mb-3">
               <h6 className="fw-bold mb-0 text-dark">Client Wealth Concentration</h6>
-              <span className="text-muted fs-12">Account count segmented by aggregate fiat & equities AUM balance</span>
             </div>
             <div style={{ height: 240 }}>
               <BarChart labels={wealthBrackets} data={wealthCounts} color="#16B364" />
@@ -111,7 +108,6 @@ export function UserKycAnalyticsView() {
           <Card className="p-3 shadow-sm border-0 h-100">
             <div className="mb-3">
               <h6 className="fw-bold mb-0 text-dark">AML & PEP Risk Segmentation Matrix</h6>
-              <span className="text-muted fs-12">Automated screening classifications and policy enforcement</span>
             </div>
             <div className="table-responsive">
               <table className="table table-hover align-middle mb-0 fs-12">

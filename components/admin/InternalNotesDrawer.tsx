@@ -144,7 +144,7 @@ export function InternalNotesDrawer({
 
               <div className="d-flex justify-content-end">
                 <button type="submit" className="btn btn-sm btn-primary fw-semibold px-3">
-                  <i className="ti ti-send me-1" /> Post Note
+                  Post Note
                 </button>
               </div>
             </form>

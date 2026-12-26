@@ -1,17 +1,29 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, listOf, getAccessToken } from '@/lib/api';
+import { api, listOf } from '@/lib/api';
 import { fmtMoney, fmtDate, qs, statusTone } from '@/lib/format';
 import { Card, CountUp, DataTable, EmptyState, Modal, PageHeader, Skeleton, StatusPill } from '@/components/ui';
 import { useToast } from '@/components/Toast';
 
 interface Tx {
+  state?: string; input_amount?: string; input_asset_or_currency?: string;
+  output_currency?: string; output_amount?: string; quote?: Tx;
   id?: string; reference?: string; status?: string;
   created_at?: string; updated_at?: string;
   source_asset?: string; source_amount?: unknown;
   destination_currency?: string; target_currency?: string;
   destination_amount?: unknown;
+}
+function normalizeTx(t: Tx): Tx {
+  return {
+    ...t,
+    status: t.state || t.status,
+    source_asset: t.source_asset || t.input_asset_or_currency || t.quote?.source_asset,
+    source_amount: t.source_amount ?? t.input_amount ?? t.quote?.source_amount,
+    destination_currency: t.destination_currency || t.output_currency || t.quote?.destination_currency,
+    destination_amount: t.destination_amount ?? t.output_amount ?? t.quote?.destination_amount,
+  };
 }
 interface TxEvent {
   label?: string; event_type?: string; to_status?: string; status?: string;
@@ -59,7 +71,7 @@ export default function TransactionsPage() {
       .get(`/transactions?${params.toString()}`)
       .then((data) => {
         if (!alive) return;
-        setAll(listOf<Tx>(data, 'transactions', 'items'));
+        setAll(listOf<Tx>(data, 'transactions', 'items').map(normalizeTx));
       })
       .catch((err) => {
         if (!alive) return;
@@ -105,13 +117,14 @@ export default function TransactionsPage() {
       setDetailTx(null);
       setDetailEvents(null);
       try {
-        const [txRes, evRes] = await Promise.all([
-          api.get(`/transactions/${encodeURIComponent(id)}`),
-          api.get(`/transactions/${encodeURIComponent(id)}/events`).catch(() => null),
-        ]);
+        const txRes = await api.get(`/transactions/${encodeURIComponent(id)}`);
         const tx: Tx = txRes.transaction || txRes;
-        setDetailTx(tx);
-        setDetailEvents(listOf<TxEvent>(evRes ?? [], 'events', 'items'));
+        setDetailTx(normalizeTx(tx));
+        const history = listOf<TxEvent>(txRes.transaction || txRes, 'events');
+        setDetailEvents(history.length ? history : [
+          { label: 'Created', created_at: tx.created_at },
+          { status: tx.state || tx.status, created_at: tx.updated_at || tx.created_at },
+        ]);
       } catch (err: any) {
         toast('error', err.message || 'Could not load transaction');
         setDetailOpen(false);
@@ -129,7 +142,23 @@ export default function TransactionsPage() {
     }
   }, [all, openDetail]);
 
+  async function downloadReceipt(id: string) {
+    try {
+      const receipt = await api.get(`/transactions/${encodeURIComponent(id)}/receipt`);
+      if (!receipt?.receipt_number) throw new Error('Receipt unavailable.');
+      const url = URL.createObjectURL(new Blob([JSON.stringify(receipt, null, 2)], { type: 'application/json' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `receipt-${id}.json`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      toast('error', (err as Error).message);
+    }
+  }
+
   async function requestRefund(id: string) {
+    if (!window.confirm(`Request a refund for ${id}?`)) return;
     setRefunding(true);
     try {
       await api.post(`/transactions/${encodeURIComponent(id)}/refund`, {});
@@ -147,11 +176,11 @@ export default function TransactionsPage() {
   return (
     <div>
       <PageHeader
-        title="Transaction History"
+        title="Transactions"
         breadcrumb="Transactions"
       />
 
-      <div className="row g-3 mb-4">
+      <div className="row g-3 mb-4 metric-row">
         <div className="col-sm-6 col-xl-3">
           <div className="card shadow-sm border-0 h-100">
             <div className="card-body p-3 d-flex align-items-center justify-content-between">
@@ -230,8 +259,7 @@ export default function TransactionsPage() {
       </div>
 
       <Card
-        title="Transaction History"
-        subtitle="Complete record of all inbound and outbound transactions"
+        title="Transactions"
         actions={
           <div className="d-flex gap-2 flex-wrap align-items-center">
             <div className="app-search position-relative">
@@ -348,7 +376,7 @@ export default function TransactionsPage() {
         )}
       </Card>
 
-      <Modal open={detailOpen} onClose={() => setDetailOpen(false)} title="Transaction Details" width="840px">
+      <Modal open={detailOpen} onClose={() => setDetailOpen(false)} title="Transaction details" width="840px">
         {detailLoading ? (
           <div className="py-4">
             <Skeleton width="90%" />
@@ -390,7 +418,7 @@ export default function TransactionsPage() {
               </div>
 
               <div className="col-lg-7">
-                <h6 className="fw-semibold fs-14 mb-3">Timeline &amp; Audit Trail</h6>
+                <h6 className="fw-semibold fs-14 mb-3">Timeline</h6>
                 <div className="position-relative ps-3 border-start ms-2 mb-3">
                   {detailEvents?.length ? (
                     detailEvents.map((e, i) => {
@@ -417,14 +445,12 @@ export default function TransactionsPage() {
 
                 <div className="d-flex gap-2 mt-3 flex-wrap border-top pt-3">
                   {detailTx.id ? (
-                    <a
-                      href={`/v1/transactions/${encodeURIComponent(detailTx.id)}/receipt?token=${encodeURIComponent(getAccessToken() || '')}`}
-                      target="_blank"
-                      rel="noreferrer"
+                    <button type="button"
+                      onClick={() => downloadReceipt(detailTx.id!)}
                       className="btn btn-outline-primary btn-sm d-flex align-items-center gap-1"
                     >
-                      <i className="ti ti-download" /> Download Receipt
-                    </a>
+                      <i className="ti ti-download" /> Receipt (JSON)
+                    </button>
                   ) : null}
                   {refundable && detailTx.id ? (
                     <button

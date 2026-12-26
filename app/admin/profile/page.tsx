@@ -146,14 +146,14 @@ export default function StaffSelfProfilePage() {
   return (
     <div className="container-fluid pb-5">
       <PageHeader
-        title="My Staff Profile &amp; Preferences"
+        title="Staff profile"
         actions={
           <div className="d-flex align-items-center gap-2">
             <Link href="/admin/staff" className="btn btn-outline-secondary btn-sm shadow-sm">
-              <i className="ti ti-users-group me-1" /> Staff Directory
+              Staff
             </Link>
             <Link href="/admin/audit-logs" className="btn btn-outline-secondary btn-sm shadow-sm">
-              <i className="ti ti-history me-1" /> My Activity Log
+              My activity
             </Link>
           </div>
         }
@@ -171,7 +171,7 @@ export default function StaffSelfProfilePage() {
                 }`}
                 onClick={() => setActiveTab('profile')}
               >
-                <i className="ti ti-user-circle me-1" /> Profile &amp; Avatar
+                Profile
               </button>
             </li>
             <li className="nav-item">
@@ -182,7 +182,7 @@ export default function StaffSelfProfilePage() {
                 }`}
                 onClick={() => setActiveTab('security')}
               >
-                <i className="ti ti-shield-lock me-1" /> Credentials &amp; MFA
+                Security
               </button>
             </li>
             <li className="nav-item">
@@ -193,7 +193,7 @@ export default function StaffSelfProfilePage() {
                 }`}
                 onClick={() => setActiveTab('sessions')}
               >
-                <i className="ti ti-device-laptop me-1" /> Active Sessions
+                Sessions
               </button>
             </li>
           </ul>
@@ -239,7 +239,7 @@ export default function StaffSelfProfilePage() {
 
             <div className="card-body p-4">
               <h6 className="fw-bold text-dark fs-12 text-uppercase tracking-wider mb-3">
-                Identity &amp; Governance
+                Contact details
               </h6>
               <div className="d-flex flex-column gap-3 fs-13">
                 <div className="d-flex justify-content-between align-items-center pb-2 border-bottom gap-2">
@@ -272,7 +272,7 @@ export default function StaffSelfProfilePage() {
                   className="btn btn-outline-secondary btn-sm w-100 d-flex align-items-center justify-content-center gap-2"
                   onClick={() => setAvatarModalOpen(true)}
                 >
-                  <i className="ti ti-photo-up" /> Upload or Choose Avatar
+                  <i className="ti ti-photo-up" /> Change photo
                 </button>
               </div>
             </div>
@@ -285,9 +285,6 @@ export default function StaffSelfProfilePage() {
             <div className="card border-0 shadow-sm rounded-3">
               <div className="card-header bg-white border-bottom p-4">
                 <h5 className="fw-bold text-dark m-0 fs-16">Personnel Profile Information</h5>
-                <p className="text-muted fs-12 m-0 mt-1">
-                  Update your contact details, operational job title, and personal bio displayed across audit logs and desks.
-                </p>
               </div>
 
               <div className="card-body p-4">
@@ -313,7 +310,7 @@ export default function StaffSelfProfilePage() {
                         readOnly
                         disabled
                       />
-                      <small className="text-muted fs-11">Institutional email is managed by your organization directory.</small>
+                      <small className="text-muted fs-11">Managed by your organization.</small>
                     </div>
 
                     <div className="col-12 col-md-6">
@@ -400,10 +397,7 @@ export default function StaffSelfProfilePage() {
           {activeTab === 'security' && (
             <div className="card border-0 shadow-sm rounded-3">
               <div className="card-header bg-white border-bottom p-4">
-                <h5 className="fw-bold text-dark m-0 fs-16">Security Credentials &amp; MFA Management</h5>
-                <p className="text-muted fs-12 m-0 mt-1">
-                  Manage your control room password and multi-factor authentication devices.
-                </p>
+                <h5 className="fw-bold text-dark m-0 fs-16">Security</h5>
               </div>
 
               <div className="card-body p-4">
@@ -480,14 +474,14 @@ export default function StaffSelfProfilePage() {
                     className="btn btn-outline-secondary btn-sm"
                     onClick={() => toast('info', 'Hardware token verification challenge dispatched')}
                   >
-                    <i className="ti ti-key me-1" /> Test Challenge
+                    Test Challenge
                   </button>
                   <button
                     type="button"
                     className="btn btn-outline-secondary btn-sm"
                     onClick={() => toast('info', 'Recovery codes re-generated and sent to verified email')}
                   >
-                    <i className="ti ti-download me-1" /> Download Backup Codes
+                    Download Backup Codes
                   </button>
                 </div>
               </div>
@@ -499,16 +493,13 @@ export default function StaffSelfProfilePage() {
               <div className="card-header bg-white border-bottom p-4 d-flex align-items-center justify-content-between flex-wrap gap-2">
                 <div>
                   <h5 className="fw-bold text-dark m-0 fs-16">Active Authentication Sessions</h5>
-                  <p className="text-muted fs-12 m-0 mt-1">
-                    Control room consoles currently authorized for your staff profile.
-                  </p>
                 </div>
                 <button
                   type="button"
                   className="btn btn-outline-danger btn-sm"
                   onClick={() => toast('success', 'All other sessions terminated successfully')}
                 >
-                  <i className="ti ti-logout me-1" /> Log Out Other Sessions
+                  Log Out Other Sessions
                 </button>
               </div>
 
@@ -624,7 +615,7 @@ export default function StaffSelfProfilePage() {
               className="btn btn-outline-danger btn-sm"
               onClick={handleRemoveAvatar}
             >
-              <i className="ti ti-trash me-1" /> Use Initials
+              Use Initials
             </button>
             <button
               type="button"

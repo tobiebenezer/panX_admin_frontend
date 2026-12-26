@@ -1,29 +1,30 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import Link from 'next/link';
 import { api, listOf } from '@/lib/api';
 import { PageHeader, Modal } from '@/components/ui';
 import { fmtMoney, fmtNum } from '@/lib/format';
 import { useToast } from '@/components/Toast';
-import { dispatchWorkerComputation } from '@/lib/analyticsWorker';
 import { INITIAL_RECONCILIATION, HoldingReconciliationRow, BrokerPartnerId } from '@/lib/investmentConsoleData';
 
 export default function HoldingsReconciliationPage() {
   const { toast } = useToast();
   const [reconciliation, setReconciliation] = useState<HoldingReconciliationRow[]>(INITIAL_RECONCILIATION);
+  React.useEffect(() => {
+    if (new URLSearchParams(location.search).get('open') === '1') setStatusFilter('OPEN');
+  }, []);
   const [search, setSearch] = useState('');
   const [brokerFilter, setBrokerFilter] = useState<'ALL' | BrokerPartnerId>('ALL');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | HoldingReconciliationRow['status']>('ALL');
-  const [workerMetrics, setWorkerMetrics] = useState<{ matchRate: number; totalDiscrepancies: number } | null>(null);
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'OPEN' | HoldingReconciliationRow['status']>('ALL');
   const [runningSweep, setRunningSweep] = useState(false);
 
   const handleRunSweep = async () => {
+    if (process.env.NEXT_PUBLIC_API_MOCK !== '1' && !window.confirm('Run reconciliation on live broker accounts?')) return;
     setRunningSweep(true);
     try {
-      toast('info', 'Triggering broker portfolio reconciliation sweep across custody omnibus records...');
+      if (process.env.NEXT_PUBLIC_API_MOCK === '1') return toast('info', 'Simulated reconciliation complete.');
       const res: any = await api.post('/admin/investments/reconciliation/run', {});
-      toast('success', `Reconciliation sweep completed. Run ID: ${res.id || 'LIVE-RUN'}. Discrepancies: ${res.discrepancies_count || 0}`);
+      toast('success', `Reconciliation submitted${res?.id ? ': ' + res.id : '.'}`);
     } catch (err: any) {
       const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
       if (allowMock) {
@@ -49,30 +50,6 @@ export default function HoldingsReconciliationPage() {
     secondApprover: 'fatima.kyari@apexfinance.internal',
   });
 
-  // Calculate metrics via background worker
-  useEffect(() => {
-    dispatchWorkerComputation({
-      type: 'COMPUTE_HOLDINGS_RECONCILIATION',
-      payload: {
-        reconciliations: reconciliation.map((r) => ({
-          ourQty: r.ourQty,
-          brokerQty: r.brokerQty,
-          ourCash: r.ourCash,
-          brokerCash: r.brokerCash,
-        })),
-      },
-    })
-      .then((res: any) => {
-        setWorkerMetrics({
-          matchRate: res.matchRate || 66.7,
-          totalDiscrepancies: res.totalDiscrepancyQty || 0.5,
-        });
-      })
-      .catch(() => {
-        setWorkerMetrics({ matchRate: 66.7, totalDiscrepancies: 0.5 });
-      });
-  }, [reconciliation]);
-
   const filteredRecon = useMemo(() => {
     return reconciliation.filter((r) => {
       const matchSearch =
@@ -81,7 +58,7 @@ export default function HoldingsReconciliationPage() {
         r.customerId.toLowerCase().includes(search.toLowerCase()) ||
         r.owner.toLowerCase().includes(search.toLowerCase());
       const matchBroker = brokerFilter === 'ALL' || r.brokerPartner === brokerFilter;
-      const matchStatus = statusFilter === 'ALL' || r.status === statusFilter;
+      const matchStatus = statusFilter === 'OPEN' ? r.status !== 'RESOLVED' : statusFilter === 'ALL' || r.status === statusFilter;
       return matchSearch && matchBroker && matchStatus;
     });
   }, [reconciliation, search, brokerFilter, statusFilter]);
@@ -119,7 +96,7 @@ export default function HoldingsReconciliationPage() {
 
     toast(
       'success',
-      `Reconciliation correction for ${correctionModal.row.ticker} (${correctionModal.row.customerName}) approved and synced.`
+      `Reconciliation correction for ${correctionModal.row.ticker} (${correctionModal.row.customerName}) simulated.`
     );
     setCorrectionModal({ isOpen: false, row: null, reason: '', secondApprover: '' });
   };
@@ -127,13 +104,9 @@ export default function HoldingsReconciliationPage() {
   return (
     <div>
       <PageHeader
-        title="Holdings &amp; Cash Reconciliation Desk"
-        badge={<span className="badge bg-primary-subtle text-primary border border-primary-subtle">Custody Ledger vs Omnibus Sweep</span>}
+        title="Holdings reconciliation"
         actions={
           <div className="d-flex align-items-center gap-2">
-            <Link href="/admin/investments/console" className="btn btn-outline-secondary btn-sm">
-              <i className="ti ti-arrow-left me-1" /> Console Overview
-            </Link>
             <button
               type="button"
               className="btn btn-outline-secondary btn-sm"
@@ -141,53 +114,13 @@ export default function HoldingsReconciliationPage() {
               onClick={handleRunSweep}
             >
               <i className={runningSweep ? 'ti ti-loader rotate me-1' : 'ti ti-refresh me-1'} />
-              {runningSweep ? 'Sweeping...' : 'Run Overnight Sweep'}
+              {runningSweep ? 'Sweeping...' : process.env.NEXT_PUBLIC_API_MOCK === '1' ? 'Simulate run' : 'Run live reconciliation'}
             </button>
           </div>
         }
       />
 
-      {/* KPI Cards */}
-      <div className="row g-3 mb-4">
-        <div className="col-12 col-md-3">
-          <div className="card border-0 shadow-sm p-3">
-            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Reconciliation Match Rate</div>
-            <div className="fs-22 fw-bold text-success">
-              {workerMetrics?.matchRate ? `${workerMetrics.matchRate.toFixed(1)}%` : '98.5%'}
-            </div>
-            <div className="fs-12 text-muted mt-1">Computed off-thread by worker</div>
-          </div>
-        </div>
-        <div className="col-12 col-md-3">
-          <div className="card border-0 shadow-sm p-3">
-            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Open Discrepancies</div>
-            <div className="fs-22 fw-bold text-danger">
-              {reconciliation.filter((r) => r.qtyGap !== 0 || r.cashGap !== 0).length}
-            </div>
-            <div className="fs-12 text-danger mt-1">Requires dual-control correction</div>
-          </div>
-        </div>
-        <div className="col-12 col-md-3">
-          <div className="card border-0 shadow-sm p-3">
-            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Under Investigation</div>
-            <div className="fs-22 fw-bold text-warning">
-              {reconciliation.filter((r) => r.status === 'INVESTIGATING').length}
-            </div>
-            <div className="fs-12 text-muted mt-1">Assigned to operations staff</div>
-          </div>
-        </div>
-        <div className="col-12 col-md-3">
-          <div className="card border-0 shadow-sm p-3">
-            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Resolved Items Today</div>
-            <div className="fs-22 fw-bold text-dark">
-              {reconciliation.filter((r) => r.status === 'RESOLVED').length}
-            </div>
-            <div className="fs-12 text-muted mt-1">Zero variance verified</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Filter and Search Bar */}
+      <p className="text-muted">Sample records · Corrections are simulated</p>
       <div className="card border-0 shadow-sm mb-4">
         <div className="card-body p-3">
           <div className="row g-2 align-items-center">
@@ -211,7 +144,7 @@ export default function HoldingsReconciliationPage() {
                 value={brokerFilter}
                 onChange={(e) => setBrokerFilter(e.target.value as any)}
               >
-                <option value="ALL">All Custodian Brokers</option>
+                <option value="ALL">All brokers</option>
                 <option value="NGX_CHAPEL_HILL">Chapel Hill Denham (NGX)</option>
                 <option value="DRIVEWEALTH_US">DriveWealth LLC (US)</option>
               </select>
@@ -219,10 +152,11 @@ export default function HoldingsReconciliationPage() {
             <div className="col-6 col-md-3">
               <select
                 className="form-select form-select-sm"
-                value={statusFilter}
+                aria-label="Status" value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as any)}
               >
-                <option value="ALL">All Audit Statuses</option>
+                <option value="ALL">All statuses</option>
+                <option value="OPEN">Open</option>
                 <option value="INVESTIGATING">Investigating</option>
                 <option value="NEW">New Flag</option>
                 <option value="CORRECTION_REQUESTED">Correction Requested</option>
@@ -241,18 +175,18 @@ export default function HoldingsReconciliationPage() {
       {/* Master Reconciliation Table (Single Responsibility) */}
       <div className="card border-0 shadow-sm">
         <div className="table-responsive">
-          <table className="table table-hover align-middle mb-0 fs-13">
+          <table className="table stack-table table-hover align-middle mb-0 fs-13">
             <thead className="table-light text-muted text-uppercase fs-11">
               <tr>
-                <th className="ps-4">Recon ID &amp; Ticker</th>
-                <th>Customer Profile</th>
-                <th>Our Shares</th>
-                <th>Broker Shares</th>
-                <th>Qty Difference</th>
-                <th>Cash Difference</th>
-                <th>Age &amp; Owner</th>
-                <th>Audit Status</th>
-                <th className="pe-4 text-end">Staff Dual Control</th>
+                <th className="ps-4">Asset</th>
+                <th>Client</th>
+                <th>Shares</th>
+                <th>Broker shares</th>
+                <th>Share gap</th>
+                <th>Cash gap</th>
+                <th>Owner / age</th>
+                <th>Status</th>
+                <th className="pe-4 text-end">Action</th>
               </tr>
             </thead>
             <tbody>
@@ -262,20 +196,20 @@ export default function HoldingsReconciliationPage() {
 
                 return (
                   <tr key={r.id} className={hasDiscrepancy ? 'table-warning-subtle' : ''}>
-                    <td className="ps-4">
+                    <td data-label="Asset" className="ps-4">
                       <div className="fw-bold text-dark">{r.ticker}</div>
                       <div className="text-muted font-sans fs-11">{r.id}</div>
                       <span className={`badge ${r.brokerPartner === 'NGX_CHAPEL_HILL' ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-primary-subtle text-primary border border-primary-subtle'} fs-10 mt-1`}>
                         {r.brokerPartner === 'NGX_CHAPEL_HILL' ? 'NGX' : 'US'}
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Client">
                       <div className="fw-semibold text-dark">{r.customerName}</div>
                       <div className="text-muted fs-11">{r.customerId}</div>
                     </td>
-                    <td className="font-sans fw-semibold">{fmtNum(r.ourQty)}</td>
-                    <td className="font-sans fw-semibold">{fmtNum(r.brokerQty)}</td>
-                    <td>
+                    <td data-label="Shares" className="font-sans fw-semibold">{fmtNum(r.ourQty)}</td>
+                    <td data-label="Broker shares" className="font-sans fw-semibold">{fmtNum(r.brokerQty)}</td>
+                    <td data-label="Share gap">
                       {r.qtyGap !== 0 ? (
                         <span className="badge bg-danger text-white font-sans fw-bold">
                           {r.qtyGap > 0 ? `+${fmtNum(r.qtyGap)}` : fmtNum(r.qtyGap)} shs
@@ -286,7 +220,7 @@ export default function HoldingsReconciliationPage() {
                         </span>
                       )}
                     </td>
-                    <td>
+                    <td data-label="Cash gap">
                       {r.cashGap !== 0 ? (
                         <span className="badge bg-danger text-white font-sans fw-bold">
                           {fmtMoney(r.cashGap, currency)}
@@ -297,13 +231,13 @@ export default function HoldingsReconciliationPage() {
                         </span>
                       )}
                     </td>
-                    <td>
+                    <td data-label="Owner / age">
                       <div className="fw-semibold text-dark fs-12">{r.owner}</div>
                       <div className="text-muted fs-11">
                         Age: {r.ageDays} {r.ageDays === 1 ? 'day' : 'days'}
                       </div>
                     </td>
-                    <td>
+                    <td data-label="Status">
                       {r.status === 'RESOLVED' && (
                         <div>
                           <span className="badge bg-success text-white">RESOLVED</span>
@@ -325,14 +259,14 @@ export default function HoldingsReconciliationPage() {
                         <span className="badge bg-primary text-white">CORRECTION PENDING</span>
                       )}
                     </td>
-                    <td className="pe-4 text-end">
+                    <td data-label="Action" className="pe-4 text-end">
                       {hasDiscrepancy ? (
                         <button
                           type="button"
                           className="btn btn-sm btn-primary py-1 px-3 fs-12"
                           onClick={() => handleOpenCorrection(r)}
                         >
-                          <i className="ti ti-check me-1" /> Request Correction
+                          Request Correction
                         </button>
                       ) : (
                         <span className="text-muted fs-11">

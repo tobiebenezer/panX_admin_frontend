@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
+import { fmtNum } from '@/lib/format';
 import { StatusPill, PageHeader, Card, Skeleton, EmptyState, ErrorState } from '@/components/ui';
 import { useToast } from '@/components/Toast';
 
@@ -43,9 +44,10 @@ export default function KycPage() {
   const loadLimits = useCallback((tier: any) => {
     if (!tier) return;
     const rows: Array<[string, string]> = [];
-    if (tier.daily_limit != null) rows.push(['Daily limit', String(tier.daily_limit)]);
-    if (tier.monthly_limit != null) rows.push(['Monthly limit', String(tier.monthly_limit)]);
-    if (tier.per_transaction_limit != null) rows.push(['Per-transaction limit', String(tier.per_transaction_limit)]);
+    const limit = (value: unknown) => Number.isFinite(Number(value)) ? `${fmtNum(value)} ${tier.currency || ''}`.trim() : String(value);
+    if (tier.daily_limit != null) rows.push(['Daily', limit(tier.daily_limit)]);
+    if (tier.monthly_limit != null) rows.push(['Monthly', limit(tier.monthly_limit)]);
+    if (tier.per_transaction_limit != null) rows.push(['Per transaction', limit(tier.per_transaction_limit)]);
     rows.push(['Tier', String(tier.name || tier.display_name || 'basic')]);
     setLimits(rows);
     setLimitsLoading(false);
@@ -61,7 +63,7 @@ export default function KycPage() {
       if (/^(approved|verified)/.test(st)) {
         setStep(3);
         setPhase('done');
-        setMessage('Your identity is verified. Higher tier limits are active.');
+        setMessage('');
         return;
       }
       if (/^(in_review|under_review|review)$/.test(st)) {
@@ -114,8 +116,9 @@ export default function KycPage() {
       .catch(() => {});
     api
       .get('/account/tier')
-      .then((t: any) => loadLimits(t.tier || t))
-      .catch(() => {});
+      .then((t: any) => loadLimits(t.tier || t.account_tier || (t.name || t.daily_limit != null ? t : null)))
+      .catch(() => {})
+      .finally(() => setLimitsLoading(false));
     paint();
   }, [paint, loadLimits]);
 
@@ -203,17 +206,17 @@ export default function KycPage() {
   return (
     <>
       <PageHeader
-        title="Identity &amp; Limits"
+        title="Identity and limits"
         breadcrumb="KYC Verification"
       />
       <div className="row g-3 mb-4">
         <div className="col-lg-8">
           <Card
-            title="Verification Progress"
+            title="Verification"
             className="shadow-sm border-0 h-100"
             actions={<StatusPill status={status} />}
           >
-            <div className="pae-steps">
+            {phase !== 'done' && <div className="pae-steps">
               {STEPS.map((s, i) => (
                 <div key={s.id} className={`pae-step${i === step ? ' active' : ''}${i < step ? ' done' : ''}`}>
                   <div className="pae-step-dot">
@@ -222,7 +225,7 @@ export default function KycPage() {
                   {s.label}
                 </div>
               ))}
-            </div>
+            </div>}
             {message ? <div className="alert alert-info d-flex align-items-center mb-3"><i className="ti ti-info-circle me-2 fs-16" /><span>{message}</span></div> : null}
             {loading ? (
               <>
@@ -241,7 +244,7 @@ export default function KycPage() {
                         : 'Loading requirements…'}
                     </p>
                     <button className="btn btn-primary btn-sm" onClick={startApplication} disabled={busy}>
-                      <i className="ti ti-flag me-1" /> Start application
+                      Start application
                     </button>
                   </>
                 ) : null}
@@ -295,7 +298,7 @@ export default function KycPage() {
                       </div>
                       <div className="col-12 mt-3">
                         <button type="submit" className="btn btn-outline-secondary btn-sm" disabled={busy}>
-                          <i className="ti ti-upload me-1" /> Upload document
+                          Upload document
                         </button>
                       </div>
                     </form>
@@ -304,10 +307,10 @@ export default function KycPage() {
                 {phase === 'docs' && docs.length > 0 ? (
                   <div className="mt-4 pt-3 border-top">
                     <h6 className="card-title mb-2">Liveness check</h6>
-                    <p className="text-secondary text-sm">Capture a short selfie video to confirm you match your ID.</p>
+                    <p className="text-secondary text-sm">Record a selfie video to verify your ID.</p>
                     {!livenessDone ? (
                       <button className="btn btn-primary btn-sm" onClick={runLiveness} disabled={busy}>
-                        <i className="ti ti-scan me-1" /> Start liveness capture
+                        Start liveness capture
                       </button>
                     ) : (
                       <div className="badge bg-success-subtle text-success p-2">
@@ -319,7 +322,7 @@ export default function KycPage() {
                 {showSubmit ? (
                   <div className="mt-3">
                     <button className="btn btn-success btn-sm" onClick={submitApplication} disabled={busy}>
-                      <i className="ti ti-send me-1" /> Submit for review
+                      Submit for review
                     </button>
                   </div>
                 ) : null}
@@ -329,7 +332,7 @@ export default function KycPage() {
         </div>
         <div className="col-lg-4">
           <Card
-            title="Tier Limits"
+            title="Limits"
             className="shadow-sm border-0 h-100"
             bodyClassName="quote-summary"
           >
@@ -340,7 +343,7 @@ export default function KycPage() {
               </>
             ) : limits.length ? (
               limits.map(([label, value]) => (
-                <div key={label} className="qs-row">
+                <div key={label} className="qs-row d-flex justify-content-between gap-2 py-2">
                   <span>{label}</span>
                   <strong>{value}</strong>
                 </div>

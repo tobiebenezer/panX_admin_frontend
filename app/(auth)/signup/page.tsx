@@ -113,7 +113,6 @@ export default function SignupPage() {
     <>
       <div className="mb-4">
         <h1>Create your account</h1>
-        <p className="text-muted fs-14">Exchange across 10+ African currencies in minutes</p>
       </div>
 
       {error ? (
@@ -178,7 +177,7 @@ export default function SignupPage() {
               />
               <i className="ti ti-phone app-search-icon text-muted" />
             </div>
-            <div className="form-text fs-12 text-muted">Enter an email address or phone number to receive a verification code.</div>
+            <div className="form-text fs-12 text-muted">Use email or phone for verification.</div>
           </div>
 
           <div className="col-12">

@@ -64,7 +64,10 @@ const SAMPLE_DISPUTES: DisputeCase[] = [
 
 export default function DisputesSupportPage() {
   const { toast } = useToast();
-  const [disputes, setDisputes] = useState<DisputeCase[]>(SAMPLE_DISPUTES);
+  const [disputes, setDisputes] = useState<DisputeCase[]>([]);
+  const [filter, setFilter] = useState('All');
+  const cases = disputes.filter(d => filter === 'All' || (filter === 'Urgent' ? d.isUrgent :
+    !['RESOLVED', 'DECLINED', 'CLOSED'].includes(d.status)));
   const [loadingDisputes, setLoadingDisputes] = useState(false);
 
   const loadDisputes = useCallback(() => {
@@ -83,10 +86,10 @@ export default function DisputesSupportPage() {
               customerId: d.user_id || 'USR-UNKNOWN',
               amount: Number(d.amount || 0),
               currency: d.currency || 'USD',
-              slaDeadline: d.sla_due_at ? fmtDate(d.sla_due_at) : '4h 00m remaining',
+              slaDeadline: d.sla_due_at ? fmtDate(d.sla_due_at) : '—',
               isUrgent: d.status === 'open' && Boolean(d.overdue),
               status: (d.status?.toUpperCase() || 'OPEN') as any,
-              evidenceCount: Array.isArray(d.evidence) ? d.evidence.length : 1,
+              evidenceCount: Array.isArray(d.evidence) ? d.evidence.length : 0,
             }))
           );
         } else {
@@ -180,11 +183,11 @@ export default function DisputesSupportPage() {
   };
 
   return (
-    <div className="container-fluid pb-5">
+    <div className="workspace-page">
       {/* Title */}
       <div className="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
         <div>
-          <h4 className="fw-bold fs-20 text-dark m-0">Disputes & Claims</h4>
+          <h1 className="page-main-title">Disputes</h1>
         </div>
 
         <div className="d-flex align-items-center gap-2">
@@ -192,74 +195,34 @@ export default function DisputesSupportPage() {
             <i className="ti ti-checklist" /> Approvals
           </Link>
           <Link href="/admin/reconciliation" className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
-            <i className="ti ti-arrows-diff" /> Reconciliation Desk
+            <i className="ti ti-arrows-diff" /> Reconciliation
           </Link>
         </div>
       </div>
 
-      {/* Overview Cards */}
-      <div className="row g-3 mb-4">
-        <div className="col-md-3 col-6">
-          <div className="card border shadow-none rounded-3 p-3 bg-white h-100">
-            <span className="text-secondary fs-12 d-block">Open Cases</span>
-            <div className="d-flex align-items-baseline gap-2 mt-1">
-              <span className="fs-22 fw-bold text-dark">{disputes.filter((d) => d.status !== 'RESOLVED' && d.status !== 'DECLINED').length}</span>
-              <span className="fs-12 text-muted">active</span>
-            </div>
-          </div>
-        </div>
-        <div className="col-md-3 col-6">
-          <div className="card border shadow-none rounded-3 p-3 bg-white h-100">
-            <span className="text-secondary fs-12 d-block">SLA Warning</span>
-            <div className="d-flex align-items-baseline gap-2 mt-1">
-              <span className="fs-22 fw-bold text-dark">{disputes.filter((d) => d.isUrgent).length}</span>
-              <span className="fs-12 text-muted">&lt; 4 hours</span>
-            </div>
-          </div>
-        </div>
-        <div className="col-md-3 col-6">
-          <div className="card border shadow-none rounded-3 p-3 bg-white h-100">
-            <span className="text-secondary fs-12 d-block">Disputed In Float</span>
-            <div className="d-flex align-items-baseline gap-2 mt-1">
-              <span className="fs-22 fw-bold text-dark">₦2.64M</span>
-              <span className="fs-12 text-muted">held</span>
-            </div>
-          </div>
-        </div>
-        <div className="col-md-3 col-6">
-          <div className="card border shadow-none rounded-3 p-3 bg-white h-100">
-            <span className="text-secondary fs-12 d-block">Resolution Rate</span>
-            <div className="d-flex align-items-baseline gap-2 mt-1">
-              <span className="fs-22 fw-bold text-success">88.5%</span>
-              <span className="fs-12 text-muted">within SLA</span>
-            </div>
-          </div>
-        </div>
+      <div className="work-filter mb-3" role="group" aria-label="Cases">
+        {['All', 'Open', 'Urgent'].map(value => (
+          <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{value}</button>
+        ))}
       </div>
-
-      {/* Table */}
-      <div className="card border-0 shadow-sm rounded-3 mb-4">
-        <div className="card-header bg-white py-3 px-4 border-bottom d-flex align-items-center justify-content-between">
-          <h6 className="m-0 fw-bold fs-15 text-dark">Active Dispute Docket</h6>
-          <span className="badge bg-light text-muted border font-monospace fs-11">Scheme SLA Timers</span>
-        </div>
-
+      <div className="card">
         <div className="card-body p-0">
           <div className="table-responsive">
             <table className="table table-hover align-middle mb-0 fs-13">
               <thead className="table-light fs-12 text-muted">
                 <tr>
-                  <th>Case ID / Category</th>
-                  <th>Dispute Details</th>
+                  <th>Case</th>
+                  <th>Issue</th>
                   <th>Customer</th>
-                  <th>Disputed Amount</th>
-                  <th>Scheme SLA</th>
+                  <th>Amount</th>
+                  <th>Deadline</th>
                   <th>Status</th>
-                  <th className="text-end">Operational Actions</th>
+                  <th className="text-end">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {disputes.map((d) => (
+                {!cases.length && <tr><td colSpan={7}>{loadingDisputes ? 'Loading…' : 'No matching cases.'}</td></tr>}
+                {cases.map((d) => (
                   <tr key={d.id} className={d.isUrgent ? 'table-warning bg-opacity-25' : ''}>
                     <td>
                       <div>
@@ -320,7 +283,7 @@ export default function DisputesSupportPage() {
                           onClick={() => handleOpenAction(d, 'refund')}
                           disabled={d.status === 'RESOLVED' || d.status === 'DECLINED'}
                         >
-                          <i className="ti ti-check me-1" /> Accept & Refund
+                          Accept & Refund
                         </button>
                         <button
                           type="button"
@@ -329,7 +292,7 @@ export default function DisputesSupportPage() {
                           onClick={() => handleOpenAction(d, 'decline')}
                           disabled={d.status === 'RESOLVED' || d.status === 'DECLINED'}
                         >
-                          <i className="ti ti-x me-1" /> Decline
+                          Decline
                         </button>
                         <button
                           type="button"
@@ -416,7 +379,7 @@ export default function DisputesSupportPage() {
                 {activeModal.type === 'decline' && (
                   <div>
                     <p className="text-muted fs-13 mb-3">
-                      Declines customer claim based on confirmed delivery of funds or verified authorization.
+                      Reject the claim if delivery or approval is confirmed.
                     </p>
                     <div className="mb-3">
                       <label className="form-label fs-12 fw-medium text-dark">Decline Rationale</label>
@@ -447,7 +410,7 @@ export default function DisputesSupportPage() {
                 {activeModal.type === 'request_evidence' && (
                   <div>
                     <p className="text-muted fs-13 mb-3">
-                      Send an official evidence request to the customer with an upload link in their app dashboard.
+                      Send the customer an upload link.
                     </p>
                     <div className="mb-3">
                       <label className="form-label fs-12 fw-medium text-dark">Instructions to Customer</label>

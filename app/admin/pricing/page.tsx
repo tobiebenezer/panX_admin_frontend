@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, FormEvent } from 'react';
 import Link from 'next/link';
 import { api, listOf } from '@/lib/api';
 import { fmtDate, fmtNum } from '@/lib/format';
-import { Card, DataTable, ErrorState, Modal, PageHeader, StatusPill } from '@/components/ui';
+import { Card, DataTable, ErrorState, Modal, MoreActions, PageHeader, StatusPill } from '@/components/ui';
 import { useToast } from '@/components/Toast';
 
 export default function AdminPricingPage() {
@@ -164,18 +164,20 @@ export default function AdminPricingPage() {
   return (
     <div>
       <PageHeader
-        title="Corridors & Rates"
+        title="Exchange rates"
         actions={
           <div className="d-flex gap-2">
-            <Link href="/admin/pricing/bills" className="btn btn-outline-primary btn-sm">
-              <i className="ti ti-receipt me-1" /> Bill Payment Rates &amp; Fees
-            </Link>
-            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={loadData}>
-              <i className="ti ti-refresh me-1" /> Refresh
-            </button>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => setModalOpen(true)}>
-              <i className="ti ti-plus me-1" /> Stage Draft
+              New draft
             </button>
+            <MoreActions>
+              <Link href="/admin/pricing/bills" className="btn btn-outline-primary btn-sm">
+                Bill rates
+              </Link>
+              <button type="button" className="btn btn-outline-secondary btn-sm" onClick={loadData}>
+                Refresh
+              </button>
+            </MoreActions>
           </div>
         }
       />
@@ -212,7 +214,7 @@ export default function AdminPricingPage() {
 
       <div className="row g-3 mb-4">
         <div className="col-xl-7">
-          <Card title="Live Corridors & Liquidity Desk" className="shadow-sm border-0 h-100">
+          <Card title="Corridors" className="shadow-sm border-0 h-100">
             {error ? (
               <ErrorState error={error} />
             ) : (
@@ -375,8 +377,8 @@ export default function AdminPricingPage() {
             <div className="mb-3">
               <label className="form-label fs-13 fw-semibold">Config Table</label>
               <select className="form-select" value={configType} onChange={(e) => setConfigType(e.target.value)}>
-                <option value="price_sanity_bounds">Price Sanity Bounds (Max Volatility Deviation %)</option>
-                <option value="fee_schedules">Fee Schedules (Spreads & Transfer Fees)</option>
+                <option value="price_sanity_bounds">Maximum rate change (%)</option>
+                <option value="fee_schedules">Fees (Spreads & Transfer Fees)</option>
               </select>
             </div>
 

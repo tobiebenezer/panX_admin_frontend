@@ -64,7 +64,6 @@ export function ProfitAnalyticsView() {
             <div className="d-flex justify-content-between align-items-center mb-3">
               <div>
                 <h6 className="fw-bold mb-0 text-dark">Revenue Trajectory ($000s)</h6>
-                <span className="text-muted fs-12">Historical FX spread capture vs transactional fee yield</span>
               </div>
               <span className="badge bg-success-subtle text-success px-2 py-1 fs-11">MTD Run Rate</span>
             </div>
@@ -97,8 +96,7 @@ export function ProfitAnalyticsView() {
       <Card className="p-3 shadow-sm border-0">
         <div className="d-flex justify-content-between align-items-center mb-3">
           <div>
-            <h6 className="fw-bold mb-0 text-dark">Corridor Unit Economics & Profitability Matrix</h6>
-            <span className="text-muted fs-12">Basis point spread capture, fee margins, and net operational profit by pair</span>
+            <h6 className="fw-bold mb-0 text-dark">Profit by currency pair</h6>
           </div>
         </div>
         <div className="table-responsive">

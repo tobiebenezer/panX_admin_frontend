@@ -124,7 +124,7 @@ export function MaskedField({
                 <div className="d-flex align-items-center gap-2">
                   <i className="ti ti-shield-lock text-warning fs-18" />
                   <h6 className="modal-title fs-14 fw-semibold text-dark m-0">
-                    Justify PII Data Decryption
+                    Reason for access
                   </h6>
                 </div>
                 <button
@@ -191,7 +191,7 @@ export function MaskedField({
                     Cancel
                   </button>
                   <button type="submit" className="btn btn-sm btn-primary fw-semibold px-3">
-                    <i className="ti ti-check me-1" /> Confirm & Unmask
+                    Reveal
                   </button>
                 </div>
               </form>

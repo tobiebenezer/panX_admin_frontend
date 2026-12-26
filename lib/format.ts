@@ -35,7 +35,7 @@ export type Tone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
 
 export function statusTone(status: unknown): Tone {
   const s = String(status || '').toLowerCase();
-  if (/^(completed|settled|paid|approved|verified|active|succeeded|published|closed|passed|healthy|resolved|credit)/.test(s)) return 'success';
+  if (/^(completed|settled|paid|approved|verified|active|succeeded|successful|published|closed|passed|healthy|resolved|credit)/.test(s)) return 'success';
   if (/^(pending|processing|awaiting|review|in_review|submitted|draft|half_open|degraded|assigned|investigating|open|staged|monitoring)/.test(s)) return 'warning';
   if (/^(failed|rejected|declined|expired|revoked|blocked|suspended|disabled|open_circuit|critical|breach|fraud|escalated|cancelled)/.test(s)) return 'danger';
   if (/^(refunded|reversed|rolled_back|stalled_awaiting_provider)/.test(s)) return 'info';

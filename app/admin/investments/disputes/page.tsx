@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import Link from 'next/link';
 import { PageHeader, Modal } from '@/components/ui';
 import { fmtMoney, fmtDate } from '@/lib/format';
 import { useToast } from '@/components/Toast';
@@ -10,9 +9,12 @@ import { INITIAL_DISPUTES, DisputeRecord } from '@/lib/investmentConsoleData';
 export default function InvestmentDisputesPage() {
   const { toast } = useToast();
   const [disputes, setDisputes] = useState<DisputeRecord[]>(INITIAL_DISPUTES);
+  React.useEffect(() => {
+    if (new URLSearchParams(location.search).get('open') === '1') setStatusFilter('OPEN');
+  }, []);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | DisputeRecord['status']>('ALL');
-  const [itemFilter, setItemFilter] = useState<'ALL' | DisputeRecord['relatedItem']>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'OPEN' | DisputeRecord['status']>('ALL');
+  const [itemFilter, setItemFilter] = useState<'ALL' | 'OPEN' | DisputeRecord['relatedItem']>('ALL');
 
   // New Dispute Modal
   const [newModalOpen, setNewModalOpen] = useState(false);
@@ -30,7 +32,7 @@ export default function InvestmentDisputesPage() {
         d.id.toLowerCase().includes(search.toLowerCase()) ||
         d.portfolioId.toLowerCase().includes(search.toLowerCase()) ||
         (d.brokerRef && d.brokerRef.toLowerCase().includes(search.toLowerCase()));
-      const matchStatus = statusFilter === 'ALL' || d.status === statusFilter;
+      const matchStatus = statusFilter === 'OPEN' ? ['UNDER_REVIEW', 'NEW'].includes(d.status) : statusFilter === 'ALL' || d.status === statusFilter;
       const matchItem = itemFilter === 'ALL' || d.relatedItem === itemFilter;
       return matchSearch && matchStatus && matchItem;
     });
@@ -80,61 +82,19 @@ export default function InvestmentDisputesPage() {
   return (
     <div>
       <PageHeader
-        title="Investment Disputes &amp; Claims Desk"
-        badge={<span className="badge bg-primary-subtle text-primary border border-primary-subtle">Order, Holding &amp; Dividend Exceptions</span>}
+        title="Disputes preview"
         actions={
           <div className="d-flex align-items-center gap-2">
-            <Link href="/admin/investments/console" className="btn btn-outline-secondary btn-sm">
-              <i className="ti ti-arrow-left me-1" /> Console Overview
-            </Link>
             <button
               type="button"
               className="btn btn-primary btn-sm"
               onClick={() => setNewModalOpen(true)}
             >
-              <i className="ti ti-plus me-1" /> Raise Investment Dispute
+              New dispute
             </button>
           </div>
         }
       />
-
-      {/* KPI Cards */}
-      <div className="row g-3 mb-4">
-        <div className="col-12 col-md-3">
-          <div className="card border-0 shadow-sm p-3">
-            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Total Disputes</div>
-            <div className="fs-22 fw-bold text-dark">{disputes.length}</div>
-            <div className="fs-12 text-muted mt-1">Across all brokers &amp; securities</div>
-          </div>
-        </div>
-        <div className="col-12 col-md-3">
-          <div className="card border-0 shadow-sm p-3">
-            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Under Active Review</div>
-            <div className="fs-22 fw-bold text-warning">
-              {disputes.filter((d) => d.status === 'UNDER_REVIEW' || d.status === 'NEW').length}
-            </div>
-            <div className="fs-12 text-warning mt-1">Awaiting broker response</div>
-          </div>
-        </div>
-        <div className="col-12 col-md-3">
-          <div className="card border-0 shadow-sm p-3">
-            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Refunds Approved</div>
-            <div className="fs-22 fw-bold text-success">
-              {disputes.filter((d) => d.status === 'REFUND_APPROVED').length}
-            </div>
-            <div className="fs-12 text-muted mt-1">Adjustments posted to wallet</div>
-          </div>
-        </div>
-        <div className="col-12 col-md-3">
-          <div className="card border-0 shadow-sm p-3">
-            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Disputes Rejected</div>
-            <div className="fs-22 fw-bold text-secondary">
-              {disputes.filter((d) => d.status === 'REJECTED').length}
-            </div>
-            <div className="fs-12 text-muted mt-1">Broker trade confirmed valid</div>
-          </div>
-        </div>
-      </div>
 
       {/* Search and Filters */}
       <div className="card border-0 shadow-sm mb-4">
@@ -160,7 +120,7 @@ export default function InvestmentDisputesPage() {
                 value={itemFilter}
                 onChange={(e) => setItemFilter(e.target.value as any)}
               >
-                <option value="ALL">All Categories</option>
+                <option value="ALL">All categories</option>
                 <option value="ORDER">Order Execution</option>
                 <option value="HOLDING">Custody Holding</option>
                 <option value="DIVIDEND">Dividend &amp; Yield</option>
@@ -169,10 +129,11 @@ export default function InvestmentDisputesPage() {
             <div className="col-6 col-md-3">
               <select
                 className="form-select form-select-sm"
-                value={statusFilter}
+                aria-label="Status" value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as any)}
               >
-                <option value="ALL">All Statuses</option>
+                <option value="ALL">All statuses</option>
+                <option value="OPEN">Open</option>
                 <option value="UNDER_REVIEW">Under Review</option>
                 <option value="REFUND_APPROVED">Refund Approved</option>
                 <option value="REJECTED">Rejected</option>
@@ -190,14 +151,14 @@ export default function InvestmentDisputesPage() {
       {/* Master Disputes Table (Single Responsibility) */}
       <div className="card border-0 shadow-sm">
         <div className="table-responsive">
-          <table className="table table-hover align-middle mb-0 fs-13">
+          <table className="table stack-table table-hover align-middle mb-0 fs-13">
             <thead className="table-light text-muted text-uppercase fs-11">
               <tr>
-                <th className="ps-4">Dispute ID</th>
-                <th>Customer &amp; Portfolio</th>
+                <th className="ps-4">Case</th>
+                <th>Client</th>
                 <th>Category</th>
-                <th>Claim Amount</th>
-                <th>Broker Reference</th>
+                <th>Claim</th>
+                <th>Broker ref</th>
                 <th>Reason &amp; Description</th>
                 <th>Status</th>
                 <th className="pe-4 text-end">Resolution Actions</th>
@@ -206,25 +167,25 @@ export default function InvestmentDisputesPage() {
             <tbody>
               {filteredDisputes.map((d) => (
                 <tr key={d.id}>
-                  <td className="ps-4">
+                  <td data-label="Case" className="ps-4">
                     <div className="fw-bold text-dark">{d.id}</div>
                     <div className="text-muted fs-11">{d.createdAt}</div>
                   </td>
-                  <td>
+                  <td data-label="Client">
                     <div className="fw-semibold text-dark">{d.customerName}</div>
                     <div className="text-muted font-sans fs-11">{d.portfolioId}</div>
                   </td>
-                  <td>
+                  <td data-label="Category">
                     <span className="badge bg-light text-secondary border font-sans">{d.relatedItem}</span>
                   </td>
-                  <td className="font-sans fw-bold text-danger">{fmtMoney(d.claimAmount, d.currency)}</td>
-                  <td>
+                  <td data-label="Claim" className="font-sans fw-bold text-danger">{fmtMoney(d.claimAmount, d.currency)}</td>
+                  <td data-label="Broker ref">
                     <span className="font-sans text-muted">{d.brokerRef || '—'}</span>
                   </td>
-                  <td style={{ maxWidth: 300 }}>
+                  <td data-label="Reason &amp; Description" style={{ maxWidth: 300 }}>
                     <div className="text-truncate text-secondary" title={d.reason}>{d.reason}</div>
                   </td>
-                  <td>
+                  <td data-label="Status">
                     {d.status === 'UNDER_REVIEW' && (
                       <span className="badge bg-warning text-dark">UNDER REVIEW</span>
                     )}
@@ -235,7 +196,7 @@ export default function InvestmentDisputesPage() {
                       <span className="badge bg-secondary text-white">REJECTED</span>
                     )}
                   </td>
-                  <td className="pe-4 text-end">
+                  <td data-label="Resolution Actions" className="pe-4 text-end">
                     {d.status === 'UNDER_REVIEW' ? (
                       <div className="d-flex justify-content-end gap-1">
                         <button
@@ -274,7 +235,7 @@ export default function InvestmentDisputesPage() {
       {/* New Dispute Modal */}
       {newModalOpen && (
         <Modal
-          title="Raise Investment Dispute or Exception"
+          title="New dispute preview"
           open={true}
           onClose={() => setNewModalOpen(false)}
         >
@@ -316,7 +277,7 @@ export default function InvestmentDisputesPage() {
             </div>
             <div className="row g-2 mb-3">
               <div className="col-6">
-                <label className="form-label fs-12 text-uppercase text-muted fw-bold">Claim Amount</label>
+                <label className="form-label fs-12 text-uppercase text-muted fw-bold">Claim</label>
                 <input
                   type="number"
                   step="any"
@@ -358,7 +319,7 @@ export default function InvestmentDisputesPage() {
                 Cancel
               </button>
               <button type="submit" className="btn btn-sm btn-primary">
-                Dispatch Dispute
+                Submit dispute
               </button>
             </div>
           </form>

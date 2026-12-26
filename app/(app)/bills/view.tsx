@@ -131,7 +131,7 @@ export default function BillsView() {
   return (
     <div>
       <PageHeader
-        title="Bills &amp; Utilities"
+        title="Bills"
         breadcrumb="Bills &amp; Utilities"
       />
 
@@ -270,7 +270,7 @@ export default function BillsView() {
         </div>
 
         <div className="col-lg-5">
-          <Card title="Categories" subtitle="Supported biller utility categories" className="shadow-sm border-0 h-100">
+          <Card title="Categories" className="shadow-sm border-0 h-100">
             {categories.length ? (
               <div className="d-flex flex-column gap-2">
                 {categories.map((c) => (
@@ -300,7 +300,6 @@ export default function BillsView() {
       <div className="mt-4">
         <Card
           title="Recent Bill Payments"
-          subtitle="Audit log of completed utility debits and reference confirmations"
           className="shadow-sm border-0"
         >
           <DataTable
@@ -353,7 +352,7 @@ export default function BillsView() {
         }
       >
         <p className="text-muted fs-13 mb-3">
-          Please review the bill details before authorizing. Funds will be immediately debited from your wallet.
+          Your wallet will be debited immediately.
         </p>
         <div className="bg-light rounded p-3 border">
           <div className="d-flex justify-content-between py-2 border-bottom fs-13">

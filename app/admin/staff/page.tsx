@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, FormEvent } from 'react';
 import Link from 'next/link';
 import { api, listOf } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
-import { Card, EmptyState, Modal, PageHeader, AvatarInitials } from '@/components/ui';
+import { Card, EmptyState, Modal, MoreActions, PageHeader, AvatarInitials } from '@/components/ui';
 import { useToast } from '@/components/Toast';
 import { StaffOperationsAnalyticsView } from '@/components/admin/staff/StaffOperationsAnalyticsView';
 
@@ -114,7 +114,7 @@ export default function AdminStaffPage() {
   return (
     <div className="container-fluid pb-5">
       <PageHeader
-        title="Staff Directory &amp; Governance"
+        title="Staff"
         actions={
           <div className="d-flex align-items-center gap-2">
             <button
@@ -124,98 +124,17 @@ export default function AdminStaffPage() {
             >
               <i className="ti ti-refresh" /> Refresh
             </button>
-            <Link href="/admin/rbac" className="btn btn-primary btn-sm shadow-sm">
-              <i className="ti ti-shield-lock me-1" /> Roles &amp; Permissions
-            </Link>
-            <Link href="/admin/audit-logs" className="btn btn-outline-secondary btn-sm">
-              <i className="ti ti-history me-1" /> Activity &amp; Audit Logs
-            </Link>
+            <MoreActions>
+              <Link href="/admin/rbac" className="btn btn-primary btn-sm shadow-sm">
+                Roles
+              </Link>
+              <Link href="/admin/audit-logs" className="btn btn-outline-secondary btn-sm">
+                Audit log
+              </Link>
+            </MoreActions>
           </div>
         }
       />
-
-      {/* KPI Stats */}
-      <div className="row g-3 mb-4">
-        <div className="col-12 col-md-3">
-          <Card>
-            <div className="d-flex align-items-center justify-content-between">
-              <div>
-                <span className="text-muted fs-12 fw-semibold text-uppercase tracking-wider">Active Staff Members</span>
-                <h3 className="fw-bold fs-22 text-dark m-0 mt-1">{staffList.length}</h3>
-              </div>
-              <div
-                className="rounded-circle d-flex align-items-center justify-content-center text-white"
-                style={{ width: 40, height: 40, backgroundColor: '#16B364' }}
-              >
-                <i className="ti ti-users-group fs-20" />
-              </div>
-            </div>
-            <div className="mt-2 fs-11 text-muted">
-              <span>Verified internal personnel profiles</span>
-            </div>
-          </Card>
-        </div>
-
-        <div className="col-12 col-md-3">
-          <Card>
-            <div className="d-flex align-items-center justify-content-between">
-              <div>
-                <span className="text-muted fs-12 fw-semibold text-uppercase tracking-wider">MFA Security Coverage</span>
-                <h3 className="fw-bold fs-22 text-dark m-0 mt-1">100%</h3>
-              </div>
-              <div
-                className="rounded-circle d-flex align-items-center justify-content-center bg-light text-secondary border"
-                style={{ width: 40, height: 40 }}
-              >
-                <i className="ti ti-shield-check fs-20" />
-              </div>
-            </div>
-            <div className="mt-2 fs-11 text-muted">
-              <span>Hardware token &amp; TOTP enforced</span>
-            </div>
-          </Card>
-        </div>
-
-        <div className="col-12 col-md-3">
-          <Card>
-            <div className="d-flex align-items-center justify-content-between">
-              <div>
-                <span className="text-muted fs-12 fw-semibold text-uppercase tracking-wider">Operational Desks</span>
-                <h3 className="fw-bold fs-22 text-dark m-0 mt-1">{departments.length}</h3>
-              </div>
-              <div
-                className="rounded-circle d-flex align-items-center justify-content-center bg-light text-secondary border"
-                style={{ width: 40, height: 40 }}
-              >
-                <i className="ti ti-building-bank fs-20" />
-              </div>
-            </div>
-            <div className="mt-2 fs-11 text-muted">
-              <span>Operations, Compliance, Treasury, DevOps</span>
-            </div>
-          </Card>
-        </div>
-
-        <div className="col-12 col-md-3">
-          <Card>
-            <div className="d-flex align-items-center justify-content-between">
-              <div>
-                <span className="text-muted fs-12 fw-semibold text-uppercase tracking-wider">Recorded Actions (24h)</span>
-                <h3 className="fw-bold fs-22 text-dark m-0 mt-1">42</h3>
-              </div>
-              <div
-                className="rounded-circle d-flex align-items-center justify-content-center bg-light text-secondary border"
-                style={{ width: 40, height: 40 }}
-              >
-                <i className="ti ti-activity fs-20" />
-              </div>
-            </div>
-            <div className="mt-2 fs-11 text-muted">
-              <span>Immutable audit log integration</span>
-            </div>
-          </Card>
-        </div>
-      </div>
 
       {/* Tabs */}
       <ul className="nav nav-tabs mb-4 border-bottom">
@@ -227,7 +146,7 @@ export default function AdminStaffPage() {
             }`}
             onClick={() => setActiveTab('roster')}
           >
-            <i className="ti ti-users me-2" /> Staff Personnel Roster
+            Staff
           </button>
         </li>
         <li className="nav-item">
@@ -238,7 +157,7 @@ export default function AdminStaffPage() {
             }`}
             onClick={() => setActiveTab('analytics')}
           >
-            <i className="ti ti-chart-bar me-2" /> Operations &amp; Desk Analytics
+            Analytics
           </button>
         </li>
       </ul>
@@ -426,7 +345,7 @@ export default function AdminStaffPage() {
                             href={`/admin/staff/${encodeURIComponent(s.id.toLowerCase())}`}
                             className="btn btn-sm btn-outline-secondary py-1 px-2 fs-11"
                           >
-                            <i className="ti ti-id me-1" /> View Details &amp; Activities
+                            View profile
                           </Link>
                           <button
                             type="button"
@@ -437,7 +356,7 @@ export default function AdminStaffPage() {
                               setRoleReason('');
                             }}
                           >
-                            <i className="ti ti-adjustments me-1" /> Roles
+                            Roles
                           </button>
                         </div>
                       </td>

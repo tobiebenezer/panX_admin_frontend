@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import Link from 'next/link';
+import { categories } from '@/components/admin/bills/data';
 import { PageHeader, Modal } from '@/components/ui';
 import { fmtMoney, fmtNum, fmtDate } from '@/lib/format';
 import { useToast } from '@/components/Toast';
@@ -421,6 +421,8 @@ export default function BillPaymentRatesPage() {
     const newProviderCost = parseFloat(editModal.providerCostPct) || 0;
     const newCashback = parseFloat(editModal.cashbackPct) || 0;
 
+    if (newFee < 0 || (editModal.feeType === 'PERCENTAGE' && newFee > 100) ||
+        [newProviderCost, newCashback].some(v => v < 0 || v > 100)) return toast('error', 'Check the fee and percentages.');
     const oldDesc = `${target.convenienceFeeType === 'FLAT_NGN' ? `₦${target.convenienceFeeValue} fee` : `${target.convenienceFeeValue}% fee`}, ${target.customerCashbackPct}% cashback`;
     const newDesc = `${editModal.feeType === 'FLAT_NGN' ? `₦${newFee} fee` : `${newFee}% fee`}, ${newCashback}% cashback`;
 
@@ -455,26 +457,14 @@ export default function BillPaymentRatesPage() {
     };
 
     setAudits([auditEntry, ...audits]);
-    toast('success', `Rate settings updated for ${target.name} under Dual-Control quorum.`);
+    toast('success', `Rate settings updated for ${target.name} in this preview.`);
     setEditModal({ isOpen: false, config: null, feeType: 'FLAT_NGN', feeValue: '', providerCostPct: '', cashbackPct: '', reason: '', secondApprover: '' });
-  };
-
-  const handleToggleBillerActive = (id: string) => {
-    setRates((prev) =>
-      prev.map((r) => {
-        if (r.id === id) {
-          const nextActive = !r.active;
-          toast(nextActive ? 'success' : 'warning', `${r.name} payment gateway status set to ${nextActive ? 'ACTIVE' : 'PAUSED'}.`);
-          return { ...r, active: nextActive };
-        }
-        return r;
-      })
-    );
   };
 
   const handleApplyBatchUpdate = (e: React.FormEvent) => {
     e.preventDefault();
-    const feeVal = parseFloat(batchFeeValue) || 100;
+    const feeVal = Number(batchFeeValue);
+    if (!Number.isFinite(feeVal) || feeVal < 0) return toast('error', 'Enter a non-negative fee.');
 
     setRates((prev) =>
       prev.map((r) => {
@@ -505,79 +495,34 @@ export default function BillPaymentRatesPage() {
     };
 
     setAudits([auditEntry, ...audits]);
-    toast('success', `Batch convenience fee ₦${feeVal} applied to all ${batchCategory} billers.`);
+    toast('success', `Preview updated: ₦${feeVal} fee for ${batchCategory} billers.`);
     setBatchModalOpen(false);
   };
 
   return (
-    <div>
+    <div className="bill-desk record-list">
       <PageHeader
-        title="Bill Payment Rates, Markup &amp; Commission Desk"
-        badge={<span className="badge bg-primary-subtle text-primary border border-primary-subtle">VAS Aggregation Engine</span>}
+        title="Pricing simulator"
         actions={
           <div className="d-flex align-items-center gap-2">
-            <Link href="/admin/pricing" className="btn btn-outline-secondary btn-sm">
-              <i className="ti ti-arrow-left me-1" /> FX Corridors
-            </Link>
-            <Link href="/admin/fees" className="btn btn-outline-secondary btn-sm">
-              <i className="ti ti-receipt-tax me-1" /> Fee Schedules
-            </Link>
             <button
               type="button"
               className="btn btn-primary btn-sm"
               onClick={() => setBatchModalOpen(true)}
             >
-              <i className="ti ti-adjustments me-1" /> Batch Rate Update
+              Batch edit
             </button>
           </div>
         }
       />
 
-      {/* KPI Overview Strip */}
-      <div className="row g-3 mb-4">
-        <div className="col-12 col-md-3">
-          <div className="card border-0 shadow-sm p-3">
-            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Average VAS Margin</div>
-            <div className="fs-22 fw-bold text-success">2.18%</div>
-            <div className="fs-12 text-muted mt-1">Blended spread across all categories</div>
-          </div>
-        </div>
-        <div className="col-12 col-md-3">
-          <div className="card border-0 shadow-sm p-3">
-            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">30d Gross Billed Volume</div>
-            <div className="fs-22 fw-bold text-dark">₦48,250,000</div>
-            <div className="fs-12 text-muted mt-1">+16.4% MoM organic growth</div>
-          </div>
-        </div>
-        <div className="col-12 col-md-3">
-          <div className="card border-0 shadow-sm p-3">
-            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Total Commission Captured</div>
-            <div className="fs-22 fw-bold text-primary">₦1,051,850</div>
-            <div className="fs-12 text-muted mt-1">Net non-interest revenue</div>
-          </div>
-        </div>
-        <div className="col-12 col-md-3">
-          <div className="card border-0 shadow-sm p-3">
-            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Active Biller Routes</div>
-            <div className="fs-22 fw-bold text-info">{rates.filter((r) => r.active).length} / {rates.length}</div>
-            <div className="fs-12 text-muted mt-1">Direct aggregators connected</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Real-Time Spread & Profit Simulator Card */}
-      <div className="card border-0 shadow-sm mb-4 bg-light-subtle border-start border-primary border-4">
+      <p className="text-muted">Sample rates · Changes reset when you leave this page.</p>
+      <details className="mb-3">
+        <summary>Margin calculator</summary>
         <div className="card-body p-3">
-          <div className="d-flex justify-content-between align-items-center mb-2">
-            <h6 className="card-title mb-0 fw-bold d-flex align-items-center gap-2">
-              <i className="ti ti-calculator fs-18 text-primary" />
-              Live Bill Payment Spread &amp; Profit Simulator
-            </h6>
-            <span className="badge bg-light text-muted border fs-11">Real-Time Sandbox</span>
-          </div>
           <div className="row g-3 align-items-center">
             <div className="col-12 col-md-4">
-              <label className="form-label fs-11 text-uppercase text-muted fw-bold">Select Biller / Service</label>
+              <label className="form-label fs-11 text-uppercase text-muted fw-bold">Biller</label>
               <select
                 className="form-select form-select-sm"
                 value={simBillerId}
@@ -591,7 +536,7 @@ export default function BillPaymentRatesPage() {
               </select>
             </div>
             <div className="col-12 col-md-3">
-              <label className="form-label fs-11 text-uppercase text-muted fw-bold">Test Purchase Amount (₦)</label>
+              <label className="form-label fs-11 text-uppercase text-muted fw-bold">Amount</label>
               <div className="input-group input-group-sm">
                 <span className="input-group-text bg-white">₦</span>
                 <input
@@ -605,13 +550,13 @@ export default function BillPaymentRatesPage() {
               </div>
             </div>
             <div className="col-12 col-md-5">
-              <div className="p-2 bg-white rounded border d-flex justify-content-between align-items-center">
+              <div className="d-flex flex-wrap gap-2 justify-content-between align-items-center">
                 <div>
-                  <div className="text-muted fs-11">Customer Pays:</div>
+                  <div className="text-muted fs-11">Customer</div>
                   <div className="fw-bold text-dark fs-13">₦{fmtNum(simResults.customerPays)}</div>
                 </div>
                 <div>
-                  <div className="text-muted fs-11">Provider Deducts:</div>
+                  <div className="text-muted fs-11">Cost</div>
                   <div className="fw-bold text-secondary fs-13">₦{fmtNum(simResults.providerCost)}</div>
                 </div>
                 {simResults.cashback > 0 && (
@@ -621,73 +566,39 @@ export default function BillPaymentRatesPage() {
                   </div>
                 )}
                 <div>
-                  <div className="text-muted fs-11">Platform Net Profit:</div>
+                  <div className="text-muted fs-11">Margin</div>
                   <div className="fw-bold text-success fs-14">
-                    +₦{fmtNum(simResults.netMargin)} ({simResults.marginPct.toFixed(2)}%)
+                    ₦{fmtNum(simResults.netMargin)} ({simResults.marginPct.toFixed(2)}%)
                   </div>
                 </div>
               </div>
             </div>
           </div>
         </div>
+      </details>
+      <div className="bill-filters">
+        <input className="form-control" type="search" aria-label="Search rates" placeholder="Biller or code"
+          value={search} onChange={e => setSearch(e.target.value)} />
+        <select className="form-select" aria-label="Service" value={categoryFilter}
+          onChange={e => setCategoryFilter(e.target.value as typeof categoryFilter)}>
+          <option value="ALL">All services</option>
+          {Object.entries(categories).map(([key,[label]]) => <option key={key} value={key.toUpperCase()}>{label}</option>)}
+        </select>
       </div>
-
-      {/* Category Filter Pills & Search */}
-      <div className="card border-0 shadow-sm mb-4">
-        <div className="card-body p-3">
-          <div className="row g-2 align-items-center">
-            <div className="col-12 col-md-5">
-              <div className="d-flex flex-wrap gap-1">
-                {(['ALL', 'AIRTIME', 'DATA', 'ELECTRICITY', 'CABLE_TV', 'INTERNET', 'EDUCATION'] as const).map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    className={`btn btn-sm ${categoryFilter === cat ? 'btn-primary' : 'btn-light text-muted border'} px-2 py-1 fs-11`}
-                    onClick={() => setCategoryFilter(cat)}
-                  >
-                    {cat === 'ALL' ? 'All Services' : cat.replace('_', ' ')}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="col-12 col-md-5">
-              <div className="input-group input-group-sm">
-                <span className="input-group-text bg-light border-end-0">
-                  <i className="ti ti-search text-muted" />
-                </span>
-                <input
-                  type="text"
-                  className="form-control bg-light border-start-0"
-                  placeholder="Search biller name or code..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </div>
-            </div>
-            <div className="col-12 col-md-2 text-end">
-              <span className="badge bg-light text-muted border px-2 py-1">
-                {filteredRates.length} billers configured
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-
       {/* Master Biller Rates Table (Single Responsibility) */}
       <div className="card border-0 shadow-sm mb-4">
         <div className="table-responsive">
-          <table className="table table-hover align-middle mb-0 fs-13">
+          <table className="table stack-table table-hover align-middle mb-0 fs-13">
             <thead className="table-light text-muted text-uppercase fs-11">
               <tr>
-                <th className="ps-4">Biller Service &amp; Code</th>
+                <th className="ps-4">Biller</th>
                 <th>Category</th>
-                <th>Provider Cost Discount</th>
-                <th>Customer Markup / Fee</th>
-                <th>Customer Cashback</th>
-                <th>Net Spread / Unit</th>
-                <th>Limits (Min – Max)</th>
-                <th>Gateway Status</th>
-                <th className="pe-4 text-end">Staff Actions</th>
+                <th>Discount</th>
+                <th>Fee</th>
+                <th>Cashback</th>
+                <th>Margin</th>
+                <th>Limits</th>
+                <th className="pe-4 text-end">Action</th>
               </tr>
             </thead>
             <tbody>
@@ -707,25 +618,24 @@ export default function BillPaymentRatesPage() {
 
                 return (
                   <tr key={r.id}>
-                    <td className="ps-4">
+                    <td data-label="Biller" className="ps-4">
                       <div className="fw-bold text-dark">{r.name}</div>
                       <div className="text-muted font-sans fs-11">{r.billerCode}</div>
                     </td>
-                    <td>
+                    <td data-label="Category">
                       <span className="badge bg-secondary-subtle text-secondary border font-sans fs-10">
                         {r.category}
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Discount">
                       <span className="badge bg-success-subtle text-success border border-success-subtle font-sans fw-bold">
-                        +{r.providerCostDiscountPct.toFixed(1)}% off wholesale
+                        +{r.providerCostDiscountPct.toFixed(1)}%
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Fee">
                       <div className="fw-semibold text-dark">{feeText}</div>
-                      <div className="text-muted fs-11">Billed to client</div>
                     </td>
-                    <td>
+                    <td data-label="Cashback">
                       {r.customerCashbackPct > 0 ? (
                         <span className="badge bg-info-subtle text-info border border-info-subtle font-sans">
                           {r.customerCashbackPct.toFixed(1)}% reward
@@ -734,35 +644,25 @@ export default function BillPaymentRatesPage() {
                         <span className="text-muted fs-12">0.0%</span>
                       )}
                     </td>
-                    <td>
+                    <td data-label="Margin">
                       <div className="fw-bold text-success font-sans">
                         ~{spreadPct.toFixed(2)}% margin
                       </div>
                       <div className="text-muted fs-11">~₦{fmtNum(netTake)} / ₦1k</div>
                     </td>
-                    <td>
+                    <td data-label="Limits">
                       <div className="text-muted fs-11">
                         ₦{fmtNum(r.minAmount)} – ₦{fmtNum(r.maxAmount)}
                       </div>
                       <div className="text-muted fs-10">Cap: ₦{fmtNum(r.dailyCapNGN)}/day</div>
                     </td>
-                    <td>
-                      <button
-                        type="button"
-                        className={`btn btn-xs ${r.active ? 'btn-outline-success' : 'btn-outline-danger'} py-0 px-2 fs-11`}
-                        onClick={() => handleToggleBillerActive(r.id)}
-                        title="Click to toggle gateway active status"
-                      >
-                        {r.active ? 'ACTIVE' : 'PAUSED'}
-                      </button>
-                    </td>
-                    <td className="pe-4 text-end">
+                    <td data-label="Action" className="pe-4 text-end">
                       <button
                         type="button"
                         className="btn btn-sm btn-outline-primary py-1 px-3 fs-12"
                         onClick={() => handleOpenEdit(r)}
                       >
-                        <i className="ti ti-edit me-1" /> Adjust Rates
+                        Edit
                       </button>
                     </td>
                   </tr>
@@ -770,7 +670,7 @@ export default function BillPaymentRatesPage() {
               })}
               {filteredRates.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="text-center py-5 text-muted">
+                  <td colSpan={8} className="text-center py-5 text-muted">
                     No bill payment services match your search and filter criteria.
                   </td>
                 </tr>
@@ -780,64 +680,60 @@ export default function BillPaymentRatesPage() {
         </div>
       </div>
 
-      {/* Historical Audit Trail for Rate Adjustments */}
-      <div className="card border-0 shadow-sm">
-        <div className="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center">
-          <h6 className="card-title mb-0 fw-bold">VAS Rates &amp; Fee Change Audit Log</h6>
-          <span className="badge bg-light text-muted border">Dual-Control Audit Trail</span>
-        </div>
+      <details>
+        <summary>Rate history</summary>
         <div className="table-responsive">
-          <table className="table table-hover align-middle mb-0 fs-13">
+          <table className="table stack-table table-hover align-middle mb-0 fs-13">
             <thead className="table-light text-muted text-uppercase fs-11">
               <tr>
                 <th className="ps-4">Audit ID</th>
-                <th>Biller / Service</th>
+                <th>Biller</th>
                 <th>Category</th>
-                <th>Adjustment Made</th>
-                <th>Previous Rate</th>
-                <th>New Effective Rate</th>
-                <th>Staff Actor &amp; 2nd Approver</th>
+                <th>Change</th>
+                <th>Before</th>
+                <th>After</th>
+                <th>Reviewers</th>
                 <th className="pe-4 text-end">Timestamp</th>
               </tr>
             </thead>
             <tbody>
               {audits.map((a) => (
                 <tr key={a.id}>
-                  <td className="ps-4 font-sans text-muted">{a.id}</td>
-                  <td className="fw-bold text-dark">{a.billerCode}</td>
-                  <td><span className="badge bg-light text-secondary border font-sans">{a.category}</span></td>
-                  <td>
+                  <td data-label="Audit ID" className="ps-4 font-sans text-muted">{a.id}</td>
+                  <td data-label="Biller" className="fw-bold text-dark">{a.billerCode}</td>
+                  <td data-label="Category"><span className="badge bg-light text-secondary border font-sans">{a.category}</span></td>
+                  <td data-label="Change">
                     <div className="text-dark fw-semibold">{a.changeDescription}</div>
                     <div className="text-muted fs-11">Reason: {a.reason}</div>
                   </td>
-                  <td className="text-muted font-sans">{a.oldRate}</td>
-                  <td className="text-success fw-bold font-sans">{a.newRate}</td>
-                  <td>
+                  <td data-label="Before" className="text-muted font-sans">{a.oldRate}</td>
+                  <td data-label="After" className="text-success fw-bold font-sans">{a.newRate}</td>
+                  <td data-label="Reviewers">
                     <div className="fw-semibold text-dark">{a.actor}</div>
                     <div className="text-muted fs-11">2nd: {a.secondApprover}</div>
                   </td>
-                  <td className="pe-4 text-end text-muted font-sans fs-11">{a.timestamp}</td>
+                  <td data-label="Timestamp" className="pe-4 text-end text-muted font-sans fs-11">{a.timestamp}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      </div>
+      </details>
 
       {/* Adjust Rate Modal */}
       {editModal.isOpen && editModal.config && (
         <Modal
-          title={`Adjust Bill Payment Rates: ${editModal.config.name}`}
+          title={`Edit preview: ${editModal.config.name}`}
           open={true}
           onClose={() => setEditModal({ isOpen: false, config: null, feeType: 'FLAT_NGN', feeValue: '', providerCostPct: '', cashbackPct: '', reason: '', secondApprover: '' })}
         >
           <form onSubmit={handleSaveRate} className="p-2">
             <div className="alert alert-info fs-12 mb-3">
-              Configure upstream wholesale margins and customer-facing convenience fees for {editModal.config.name}.
+              Preview only. Customer charges stay unchanged.
             </div>
             <div className="row g-2 mb-3">
               <div className="col-6">
-                <label className="form-label fs-12 text-uppercase text-muted fw-bold">Provider Cost Discount (%)</label>
+                <label className="form-label fs-12 text-uppercase text-muted fw-bold">Discount (%)</label>
                 <div className="input-group input-group-sm">
                   <input
                     type="number"
@@ -852,7 +748,7 @@ export default function BillPaymentRatesPage() {
                 <div className="text-muted fs-10 mt-1">Discount given to us by aggregator/telco</div>
               </div>
               <div className="col-6">
-                <label className="form-label fs-12 text-uppercase text-muted fw-bold">Customer Cashback (%)</label>
+                <label className="form-label fs-12 text-uppercase text-muted fw-bold">Cashback (%)</label>
                 <div className="input-group input-group-sm">
                   <input
                     type="number"
@@ -926,7 +822,7 @@ export default function BillPaymentRatesPage() {
                 Cancel
               </button>
               <button type="submit" className="btn btn-sm btn-primary">
-                Save &amp; Promote Rates
+                Save preview
               </button>
             </div>
           </form>
@@ -936,16 +832,16 @@ export default function BillPaymentRatesPage() {
       {/* Batch Rate Update Modal */}
       {batchModalOpen && (
         <Modal
-          title="Batch Update Bill Payment Convenience Fees"
+          title="Batch edit fees"
           open={true}
           onClose={() => setBatchModalOpen(false)}
         >
           <form onSubmit={handleApplyBatchUpdate} className="p-2">
             <div className="alert alert-warning fs-12 mb-3">
-              This will update the convenience fee for all billers within the selected category simultaneously.
+              Preview only. Applies to all billers in this category.
             </div>
             <div className="mb-3">
-              <label className="form-label fs-12 text-uppercase text-muted fw-bold">Target Service Category</label>
+              <label className="form-label fs-12 text-uppercase text-muted fw-bold">Service</label>
               <select
                 className="form-select form-select-sm"
                 value={batchCategory}
@@ -987,7 +883,7 @@ export default function BillPaymentRatesPage() {
                 Cancel
               </button>
               <button type="submit" className="btn btn-sm btn-primary">
-                Apply Category Batch Rate
+                Save preview
               </button>
             </div>
           </form>

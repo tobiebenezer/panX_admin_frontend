@@ -1,325 +1,132 @@
 'use client';
 
-import React, { useState, Suspense } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
-import { fmtMoney, fmtNum, fmtDate } from '@/lib/format';
-import { useToast } from '@/components/Toast';
-import { Modal } from '@/components/ui';
-import { TraderTerminal, SAMPLE_INSTRUMENTS, InstrumentQuote } from '@/components/admin/investments/TraderTerminal';
-import { UserPortfoliosAnalytics } from '@/components/admin/investments/UserPortfoliosAnalytics';
-import { PrivateEquityManagement } from '@/components/admin/investments/PrivateEquityManagement';
-import { StaffPortfolioManagement } from '@/components/admin/investments/StaffPortfolioManagement';
-import { OrdersAndCustody, SAMPLE_ORDERS, SAMPLE_DIVIDENDS, SAMPLE_CUSTODY } from '@/components/admin/investments/OrdersAndCustody';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { INITIAL_PORTFOLIOS, INITIAL_RECONCILIATION, INITIAL_DISPUTES, INITIAL_SECURITIES } from '@/lib/investmentConsoleData';
 
-type InvestmentDeskTab = 'terminal' | 'portfolios' | 'private_equity' | 'staff_advisors' | 'orders_custody';
+const legacyTabs: Record<string, string> = {
+  terminal: 'terminal', portfolios: 'portfolios', private_equity: 'private-equity',
+  staff_advisors: 'advisors', orders_custody: 'custody',
+};
 
-function InvestmentsDeskContent() {
-  const { toast } = useToast();
-  const searchParams = useSearchParams();
-  const queryTab = searchParams.get('tab') as InvestmentDeskTab | null;
+function LegacyRedirect() {
+  const router = useRouter();
+  const params = useSearchParams();
+  useEffect(() => {
+    const tab = params.get('tab');
+    if (tab && Object.hasOwn(legacyTabs, tab)) router.replace(`/admin/investments/${legacyTabs[tab]}`);
+  }, [params, router]);
 
-  const [activeTab, setActiveTab] = useState<InvestmentDeskTab>(
-    queryTab && ['terminal', 'portfolios', 'private_equity', 'staff_advisors', 'orders_custody'].includes(queryTab)
-      ? queryTab
-      : 'terminal'
-  );
+  return null;
+}
 
-  // Market session switches
-  const [ngxOpen, setNgxOpen] = useState(false);
-  const [usOpen, setUsOpen] = useState(true);
+const holdings = INITIAL_PORTFOLIOS.flatMap(account => account.holdings.map(asset => ({ ...asset, account })));
+const orders = INITIAL_PORTFOLIOS.flatMap(account => account.orders);
+const tasks = [
+  { name: 'Failed orders', icon: 'ti-alert-circle', path: 'orders?preview=1&status=FAILED', count: orders.filter(o => o.status === 'FAILED').length },
+  { name: 'Pending orders', icon: 'ti-clock', path: 'orders?preview=1&status=PENDING', count: orders.filter(o => o.status === 'PENDING').length },
+  { name: 'Holdings mismatches', icon: 'ti-scale', path: 'reconciliation?open=1', count: INITIAL_RECONCILIATION.filter(r => r.status !== 'RESOLVED').length },
+  { name: 'Open disputes', icon: 'ti-headset', path: 'disputes?open=1', count: INITIAL_DISPUTES.filter(d => ['UNDER_REVIEW', 'NEW'].includes(d.status)).length },
+];
+const money = (value: number, currency: string) => value.toLocaleString('en-US', { style: 'currency', currency, currencyDisplay: 'narrowSymbol' });
+const percent = (n: number) => `${n > 0 ? '+' : ''}${n.toFixed(2)}%`;
 
-  // Trading Halt Operational Modal
-  const [haltModal, setHaltModal] = useState<{
-    isOpen: boolean;
-    instrument: InstrumentQuote | null;
-    isHalting: boolean;
-    reason: string;
-  }>({
-    isOpen: false,
-    instrument: null,
-    isHalting: true,
-    reason: 'Corporate Action Pending (Earnings Announcement)',
-  });
-
-  // Dividend Distribution Modal
-  const [dividendModal, setDividendModal] = useState<{
-    isOpen: boolean;
-    item: (typeof SAMPLE_DIVIDENDS)[0] | null;
-    isExecuting: boolean;
-  }>({
-    isOpen: false,
-    item: null,
-    isExecuting: false,
-  });
-
-  const handleOpenHalt = (inst: InstrumentQuote) => {
-    const isHalting = inst.tradingStatus === 'ACTIVE';
-    setHaltModal({
-      isOpen: true,
-      instrument: inst,
-      isHalting,
-      reason: isHalting
-        ? 'Corporate Action Pending (Earnings Announcement & Volatility Breaker)'
-        : 'Trading resumed following market open confirmation',
-    });
-  };
-
-  const handleExecuteHalt = () => {
-    if (!haltModal.instrument) return;
-    toast(
-      haltModal.isHalting ? 'warning' : 'success',
-      `Trading ${haltModal.isHalting ? 'halted' : 'resumed'} for ${haltModal.instrument.ticker}. Rationale logged: ${haltModal.reason}`
-    );
-    setHaltModal({ isOpen: false, instrument: null, isHalting: true, reason: '' });
-  };
-
-  const handleExecuteDividend = () => {
-    if (!dividendModal.item) return;
-    setDividendModal((prev) => ({ ...prev, isExecuting: true }));
-    const item = dividendModal.item;
-
-    setTimeout(() => {
-      setDividendModal({ isOpen: false, item: null, isExecuting: false });
-      const gross = item.eligibleShares * item.amountPerShare;
-      toast(
-        'success',
-        `Cash dividend of ${fmtMoney(gross, item.currency)} distributed across eligible holders (10% WHT withheld).`
-      );
-    }, 700);
-  };
-
+function HoldingDrawer({ asset, close }: { asset: typeof holdings[number]; close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    return () => node.close();
+  }, []);
+  const tradable = asset.account.status === 'ACTIVE' && INITIAL_SECURITIES.some(s => s.ticker === asset.ticker && s.enabled);
   return (
-    <div className="container-fluid pb-5">
-      {/* Title & Market Overrides Bar */}
-      <div className="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
-        <div>
-          <div className="d-flex align-items-center gap-2">
-            <h4 className="fw-bold fs-20 text-dark m-0">Investments &amp; Capital Suite</h4>
-            <span className="badge rounded-pill bg-success-subtle text-success fs-11 font-monospace">
-              Multi-Asset Institutional Desk
-            </span>
+    <dialog ref={dialog} className="holding-drawer" aria-label={asset.ticker} onCancel={close}
+      onClick={e => { if (e.target === dialog.current) close(); }}>
+      <article>
+        <header><h2>{asset.ticker}</h2><button className="btn btn-light" aria-label="Close" onClick={close}><i className="ti ti-x" /></button></header>
+        <p>{asset.securityName} · {asset.account.market} · Preview</p>
+        <dl>
+          <dt>Portfolio</dt><dd><Link href={`/admin/investments/console?id=${asset.account.id}`}>{asset.account.id} <i className="ti ti-arrow-up-right" /></Link></dd>
+          <dt>Shares</dt><dd>{asset.qty.toLocaleString()}</dd>
+          <dt>Average cost</dt><dd>{money(asset.averageCost, asset.currency)}</dd>
+          <dt>Last price</dt><dd>{money(asset.lastPrice, asset.currency)}</dd>
+          <dt>Market value</dt><dd>{money(asset.value, asset.currency)}</dd>
+          <dt>Unrealized return</dt><dd>{percent(asset.gainLossPct)}</dd>
+        </dl>
+        {tradable ? <>
+          <p>Simulated orders only. No funds move.</p>
+          <div className="d-flex gap-2">
+            {['Buy', 'Sell'].map(side => <Link key={side} className={`btn flex-fill ${side === 'Buy' ? 'btn-primary' : 'btn-outline-danger'}`}
+              href={`/admin/investments/orders?preview=1&holding=${asset.id}&side=${side}`}>{side}</Link>)}
           </div>
-          <p className="text-muted fs-12 mb-0 mt-1">
-            Execution terminal, client AUM, private equity fund governance, and staff advisory mandates
-          </p>
-        </div>
-
-        <div className="d-flex align-items-center gap-2">
-          {/* Market Status Overrides */}
-          <div className="d-flex align-items-center gap-2 bg-white px-3 py-1 rounded-pill border fs-12 text-secondary shadow-sm">
-            <span>NGX:</span>
-            <span
-              className={`badge cursor-pointer ${ngxOpen ? 'bg-success text-white' : 'bg-light text-muted border'}`}
-              style={ngxOpen ? { backgroundColor: '#16B364' } : undefined}
-              onClick={() => {
-                setNgxOpen(!ngxOpen);
-                toast('info', `NGX market session switched to ${!ngxOpen ? 'OPEN' : 'CLOSED'}`);
-              }}
-            >
-              {ngxOpen ? 'OPEN' : 'CLOSED'}
-            </span>
-            <span className="ms-2">US (NYSE/NASDAQ):</span>
-            <span
-              className={`badge cursor-pointer ${usOpen ? 'bg-success text-white' : 'bg-light text-muted border'}`}
-              style={usOpen ? { backgroundColor: '#16B364' } : undefined}
-              onClick={() => {
-                setUsOpen(!usOpen);
-                toast('info', `US market session switched to ${!usOpen ? 'OPEN' : 'CLOSED'}`);
-              }}
-            >
-              {usOpen ? 'OPEN' : 'CLOSED'}
-            </span>
-          </div>
-
-          <Link href="/admin/approvals" className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
-            <i className="ti ti-checklist" /> Approvals
-          </Link>
-        </div>
-      </div>
-
-      {/* Primary Sub-Desk Navigation Tabs */}
-      <div className="card border-0 shadow-sm rounded-3 mb-4">
-        <div className="card-header bg-white border-bottom p-0">
-          <ul className="nav nav-tabs nav-tabs-custom border-0 px-3">
-            <li className="nav-item">
-              <button
-                className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'terminal' ? 'active text-success' : 'text-muted'}`}
-                style={activeTab === 'terminal' ? { color: '#16B364', borderBottom: '2px solid #16B364' } : undefined}
-                onClick={() => setActiveTab('terminal')}
-              >
-                <i className="ti ti-chart-line me-1" /> Trader&apos;s Terminal &amp; Stocks
-              </button>
-            </li>
-            <li className="nav-item">
-              <button
-                className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'portfolios' ? 'active text-success' : 'text-muted'}`}
-                style={activeTab === 'portfolios' ? { color: '#16B364', borderBottom: '2px solid #16B364' } : undefined}
-                onClick={() => setActiveTab('portfolios')}
-              >
-                <i className="ti ti-chart-pie me-1" /> User Portfolios &amp; AUM
-              </button>
-            </li>
-            <li className="nav-item">
-              <button
-                className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'private_equity' ? 'active text-success' : 'text-muted'}`}
-                style={activeTab === 'private_equity' ? { color: '#16B364', borderBottom: '2px solid #16B364' } : undefined}
-                onClick={() => setActiveTab('private_equity')}
-              >
-                <i className="ti ti-briefcase me-1" /> Private Equity Funds ($155M)
-              </button>
-            </li>
-            <li className="nav-item">
-              <button
-                className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'staff_advisors' ? 'active text-success' : 'text-muted'}`}
-                style={activeTab === 'staff_advisors' ? { color: '#16B364', borderBottom: '2px solid #16B364' } : undefined}
-                onClick={() => setActiveTab('staff_advisors')}
-              >
-                <i className="ti ti-id-badge-2 me-1" /> Staff Advisor Books &amp; Mandates
-              </button>
-            </li>
-            <li className="nav-item">
-              <button
-                className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'orders_custody' ? 'active text-success' : 'text-muted'}`}
-                style={activeTab === 'orders_custody' ? { color: '#16B364', borderBottom: '2px solid #16B364' } : undefined}
-                onClick={() => setActiveTab('orders_custody')}
-              >
-                <i className="ti ti-building-bank me-1" /> Orders &amp; Depository Custody
-              </button>
-            </li>
-          </ul>
-        </div>
-
-        <div className="card-body p-4">
-          {activeTab === 'terminal' && (
-            <TraderTerminal onOpenHaltModal={handleOpenHalt} />
-          )}
-
-          {activeTab === 'portfolios' && (
-            <UserPortfoliosAnalytics />
-          )}
-
-          {activeTab === 'private_equity' && (
-            <PrivateEquityManagement />
-          )}
-
-          {activeTab === 'staff_advisors' && (
-            <StaffPortfolioManagement />
-          )}
-
-          {activeTab === 'orders_custody' && (
-            <OrdersAndCustody
-              orders={SAMPLE_ORDERS}
-              custody={SAMPLE_CUSTODY}
-              dividends={SAMPLE_DIVIDENDS}
-              onOpenDividendModal={(div) => setDividendModal({ isOpen: true, item: div, isExecuting: false })}
-            />
-          )}
-        </div>
-      </div>
-
-      {/* Trading Halt / Volatility Breaker Modal */}
-      {haltModal.isOpen && haltModal.instrument && (
-        <Modal
-          title={`${haltModal.isHalting ? 'Engage Trading Halt' : 'Resume Trading Session'}: ${haltModal.instrument.ticker}`}
-          open={true}
-          onClose={() => setHaltModal({ isOpen: false, instrument: null, isHalting: true, reason: '' })}
-        >
-          <div className="mb-2 p-2 rounded bg-light border font-monospace fs-12">
-            <div>Symbol: <strong>{haltModal.instrument.ticker}</strong> ({haltModal.instrument.name})</div>
-            <div>Market: {haltModal.instrument.market} • Venue: {haltModal.instrument.venue}</div>
-            <div>Last Price: {fmtMoney(haltModal.instrument.lastPrice, haltModal.instrument.currency)}</div>
-          </div>
-
-          <div className="mb-3">
-            <label className="form-label fs-12 fw-semibold text-dark">Administrative / Regulatory Justification</label>
-            <textarea
-              className="form-control form-control-sm fs-12"
-              rows={3}
-              value={haltModal.reason}
-              onChange={(e) => setHaltModal({ ...haltModal, reason: e.target.value })}
-              required
-            />
-          </div>
-
-          <div className="d-flex justify-content-end gap-2 pt-2 border-top">
-            <button
-              type="button"
-              className="btn btn-sm btn-outline-secondary"
-              onClick={() => setHaltModal({ isOpen: false, instrument: null, isHalting: true, reason: '' })}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className={`btn btn-sm ${haltModal.isHalting ? 'btn-danger' : 'btn-success text-white'}`}
-              style={!haltModal.isHalting ? { backgroundColor: '#16B364', borderColor: '#16B364' } : undefined}
-              onClick={handleExecuteHalt}
-            >
-              Confirm {haltModal.isHalting ? 'Halt' : 'Resume'}
-            </button>
-          </div>
-        </Modal>
-      )}
-
-      {/* Dividend Execution Modal */}
-      {dividendModal.isOpen && dividendModal.item && (
-        <Modal
-          title={`Distribute Corporate Cash Dividend: ${dividendModal.item.ticker}`}
-          open={true}
-          onClose={() => setDividendModal({ isOpen: false, item: null, isExecuting: false })}
-        >
-          <div className="mb-3 p-3 rounded bg-light border fs-12">
-            <div className="d-flex justify-content-between mb-1">
-              <span className="text-muted">Eligible Registered Holders:</span>
-              <strong className="text-dark font-monospace">{fmtNum(dividendModal.item.eligibleShares)} shares</strong>
-            </div>
-            <div className="d-flex justify-content-between mb-1">
-              <span className="text-muted">Gross Distribution:</span>
-              <strong className="text-dark font-monospace">
-                {fmtMoney(dividendModal.item.eligibleShares * dividendModal.item.amountPerShare, dividendModal.item.currency)}
-              </strong>
-            </div>
-            <div className="d-flex justify-content-between">
-              <span className="text-muted">Statutory 10% Withholding Tax (WHT):</span>
-              <strong className="text-warning font-monospace">
-                {fmtMoney(dividendModal.item.eligibleShares * dividendModal.item.amountPerShare * 0.1, dividendModal.item.currency)}
-              </strong>
-            </div>
-          </div>
-
-          <p className="fs-12 text-secondary mb-3">
-            Executing this distribution will credit the funding wallet of all eligible beneficial owners on ex-date {fmtDate(dividendModal.item.exDate)} and post tax remittance entries to the GL.
-          </p>
-
-          <div className="d-flex justify-content-end gap-2 pt-2 border-top">
-            <button
-              type="button"
-              className="btn btn-sm btn-outline-secondary"
-              onClick={() => setDividendModal({ isOpen: false, item: null, isExecuting: false })}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm btn-success text-white"
-              style={{ backgroundColor: '#16B364', borderColor: '#16B364' }}
-              disabled={dividendModal.isExecuting}
-              onClick={handleExecuteDividend}
-            >
-              {dividendModal.isExecuting ? 'Processing Payouts...' : 'Execute Dividend Credit'}
-            </button>
-          </div>
-        </Modal>
-      )}
-    </div>
+        </> : <p className="text-danger">{asset.account.attentionReason || 'Trading unavailable'}</p>}
+      </article>
+    </dialog>
   );
 }
 
-export default function InvestmentsBackOfficePage() {
+export default function InvestmentsPage() {
+  const [currency, setCurrency] = useState('USD');
+  const [query, setQuery] = useState('');
+  const [selected, select] = useState<typeof holdings[number]>();
+  const accounts = INITIAL_PORTFOLIOS.filter(p => p.currency === currency);
+  const total = accounts.reduce((sum, p) => sum + p.portfolioValue, 0);
+  const previous = accounts.reduce((sum, p) => sum + p.portfolioValue / (1 + p.changeTodayPct / 100), 0);
+  const positions = holdings.filter(h => h.currency === currency);
+  const search = query.trim().toLowerCase();
+  const rows = (search ? holdings : positions).filter(h =>
+    [h.ticker, h.securityName, h.account.id, h.account.customerId].join(' ').toLowerCase().includes(search));
   return (
-    <Suspense fallback={<div className="p-4 text-muted">Loading Investments Suite...</div>}>
-      <InvestmentsDeskContent />
-    </Suspense>
+    <main className="investment-home">
+      <Suspense><LegacyRedirect /></Suspense>
+      <header>
+        <h1 className="page-main-title">Investments preview</h1>
+        <div className="work-filter" role="group" aria-label="Portfolio currency">
+          {['USD', 'NGN'].map(c => <button key={c} aria-pressed={currency === c} onClick={() => { setCurrency(c); setQuery(''); }}>{c}</button>)}
+        </div>
+      </header>
+      <div className="investment-summary">
+        <section>
+          <h2>Assets under management</h2>
+          <strong>{money(total, currency)}</strong>
+          <p>{total > previous ? '+' : ''}{money(total - previous, currency)} today</p>
+          <div className="allocation-bar" aria-hidden="true">
+            {positions.map(h => <span key={h.id} style={{ width: `${100 * h.value / total}%` }} />)}
+          </div>
+          <div className="allocation-key">
+            {positions.map(h => <button key={h.id} onClick={() => select(h)}>{h.ticker} {(100 * h.value / total).toFixed(1)}%</button>)}
+            <span>Other {(100 * (1 - positions.reduce((sum, h) => sum + h.value, 0) / total)).toFixed(1)}%</span>
+          </div>
+        </section>
+        <section>
+          <h2>Needs review</h2>
+          {tasks.map(t => <Link key={t.path} href={`/admin/investments/${t.path}`}>
+            <i className={`ti ${t.icon}`} />{t.name}<strong>{t.count}</strong><i className="ti ti-chevron-right" />
+          </Link>)}
+        </section>
+      </div>
+      <section className="investment-positions">
+        <header>
+          <h2>Holdings</h2>
+          <input type="search" className="form-control" placeholder="Ticker, company or ID" aria-label="Search holdings across currencies"
+            value={query} onChange={e => setQuery(e.target.value)} />
+        </header>
+        <div className="position-line position-labels"><span>Security</span><span>Shares</span><span>Market value</span><span>Unrealized return</span></div>
+        {rows.map(h => (
+          <button key={h.id} className="position-line" onClick={() => select(h)}>
+            <span><strong>{h.ticker}</strong><small>{h.securityName}</small></span>
+            <span>{h.qty.toLocaleString()}</span>
+            <strong>{money(h.value, h.currency)}</strong>
+            <span className={h.gainLossPct < 0 ? 'text-danger' : 'position-gain'}>
+              <i style={{ width: `${Math.min(100, Math.abs(h.gainLossPct) * 10)}%` }} />{percent(h.gainLossPct)}
+            </span>
+            <i className="ti ti-chevron-right" />
+          </button>
+        ))}
+        {!rows.length && <p role="status">No matching holdings.</p>}
+      </section>
+      {selected && <HoldingDrawer asset={selected} close={() => select(undefined)} />}
+    </main>
   );
 }

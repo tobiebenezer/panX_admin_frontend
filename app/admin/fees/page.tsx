@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, FormEvent } from 'react';
 import Link from 'next/link';
 import { api, listOf } from '@/lib/api';
 import { fmtDate, fmtMoney } from '@/lib/format';
-import { Card, DataTable, ErrorState, Modal, PageHeader, StatusPill } from '@/components/ui';
+import { Card, DataTable, ErrorState, Modal, MoreActions, PageHeader, StatusPill } from '@/components/ui';
 import { useToast } from '@/components/Toast';
 
 export default function AdminFeesPage() {
@@ -164,7 +164,7 @@ export default function AdminFeesPage() {
   return (
     <div>
       <PageHeader
-        title="Fee Schedules"
+        title="Fees"
         actions={
           <div className="d-flex gap-2">
             <button
@@ -172,24 +172,26 @@ export default function AdminFeesPage() {
               className="btn btn-primary btn-sm d-flex align-items-center gap-1"
               onClick={() => setCreateOpen(true)}
             >
-              <i className="ti ti-plus" /> New Fee Schedule
+              <i className="ti ti-plus" /> New fee
             </button>
-            <button
-              type="button"
-              className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1"
-              onClick={() => setOverrideOpen(true)}
-            >
-              <i className="ti ti-user-discount" /> Account Concession
-            </button>
-            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={loadFees}>
-              <i className="ti ti-refresh me-1" /> Refresh
-            </button>
-            <Link href="/admin/pricing/bills" className="btn btn-outline-primary btn-sm">
-              <i className="ti ti-receipt me-1" /> Bill Payment Rates &amp; Fees
-            </Link>
-            <Link href="/admin/pricing" className="btn btn-outline-secondary btn-sm">
-              <i className="ti ti-arrows-exchange me-1" /> Pricing Desk
-            </Link>
+            <MoreActions>
+              <button
+                type="button"
+                className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1"
+                onClick={() => setOverrideOpen(true)}
+              >
+                <i className="ti ti-user-discount" /> Account discount
+              </button>
+              <button type="button" className="btn btn-outline-secondary btn-sm" onClick={loadFees}>
+                Refresh
+              </button>
+              <Link href="/admin/pricing/bills" className="btn btn-outline-primary btn-sm">
+                Bill rates
+              </Link>
+              <Link href="/admin/pricing" className="btn btn-outline-secondary btn-sm">
+                Exchange rates
+              </Link>
+            </MoreActions>
           </div>
         }
       />

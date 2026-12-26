@@ -9,17 +9,15 @@ import { useToast } from '@/components/Toast';
 type Row = Record<string, any>;
 
 const COUNTRIES = ['NG', 'KE', 'GH', 'ZA', 'TZ', 'UG', 'RW', 'CI', 'CM', 'SN', 'US'];
-const CURRENCIES = ['NGN', 'KES', 'GHS', 'ZAR', 'TZS', 'UGX', 'RWF', 'XOF', 'XAF', 'USD'];
 const CHANNELS: Array<[string, string]> = [
-  ['bank_transfer', 'Bank transfer'],
+  ['bank_account', 'Bank transfer'],
   ['mobile_money', 'Mobile money'],
-  ['wallet', 'Wallet credit'],
 ];
 
 interface FormState {
   alias: string;
   destination_country: string;
-  currency: string;
+  provider: string;
   channel: string;
   account_number: string;
   account_name: string;
@@ -28,8 +26,8 @@ interface FormState {
 const EMPTY_FORM: FormState = {
   alias: '',
   destination_country: 'NG',
-  currency: 'NGN',
-  channel: 'bank_transfer',
+  provider: '',
+  channel: 'bank_account',
   account_number: '',
   account_name: '',
 };
@@ -66,12 +64,8 @@ export default function BeneficiariesView() {
   function openEdit(b: Row) {
     setEditingId(String(b.id));
     setForm({
-      alias: b.alias ? String(b.alias) : '',
-      destination_country: b.destination_country ? String(b.destination_country) : 'NG',
-      currency: b.currency ? String(b.currency) : 'NGN',
-      channel: b.channel ? String(b.channel) : 'bank_transfer',
-      account_number: '',
-      account_name: '',
+      ...EMPTY_FORM,
+      alias: b.nickname || b.alias || b.name || '',
     });
     setFormOpen(true);
   }
@@ -80,16 +74,19 @@ export default function BeneficiariesView() {
     e.preventDefault();
     setBusy(true);
     const body = {
-      alias: form.alias.trim(),
-      destination_country: form.destination_country,
-      currency: form.currency,
-      channel: form.channel,
-      account_number: form.account_number.trim(),
+      nickname: form.alias.trim(),
+      country_code: form.destination_country,
+      bank_code_or_carrier: form.provider.trim(),
+      destination_type: form.channel,
+      destination: form.account_number.trim(),
       account_name: form.account_name.trim() || null,
     };
     try {
       if (editingId) {
-        await api.patch(`/beneficiaries/${encodeURIComponent(editingId)}`, body);
+        const current = rows?.find(b => b.id === editingId);
+        await api.patch(`/beneficiaries/${encodeURIComponent(editingId)}`, {
+          nickname: body.nickname, beneficiary_type: current?.beneficiary_type || 'recipient',
+        });
         toast.toast('success', 'Beneficiary updated');
       } else {
         await api.post('/beneficiaries', body);
@@ -128,7 +125,6 @@ export default function BeneficiariesView() {
       />
 
       <Card
-        title="Saved Recipients"
         className="shadow-sm border-0"
       >
         {error ? (
@@ -139,17 +135,16 @@ export default function BeneficiariesView() {
             rows={rows}
             emptyIcon="ti-users"
             emptyTitle="No beneficiaries yet"
-            emptyHint="Add a saved payout destination to withdraw and exchange faster."
             render={(b) => [
               <span className="d-flex align-items-center gap-2" key="r">
-                <AvatarInitials text={String(b.alias || '')} />
-                <strong>{String(b.alias || b.name || '')}</strong>
+                <AvatarInitials text={String(b.nickname || b.alias || b.name || b.account_name || '')} />
+                <strong>{String(b.nickname || b.alias || b.name || b.account_name || '—')}</strong>
               </span>,
               <span key="d">
-                {String(b.destination_country || '')} · {String(b.currency || '')}
+                {b.country_name || b.country_code || b.destination_country || b.currency || '—'}
               </span>,
-              <span className="text-capitalize" key="c">{String(b.channel || '').replace(/_/g, ' ')}</span>,
-              <span className="font-monospace fs-12 text-muted" key="a">{String(b.masked_account || b.masked_destination || '••••')}</span>,
+              <span className="text-capitalize" key="c">{String(b.destination_type || b.channel || '—').replace(/_/g, ' ')}</span>,
+              <span className="font-monospace fs-12 text-muted" key="a">{String(b.destination_masked || b.masked_account || b.masked_destination || '••••')}</span>,
               <div className="d-flex gap-1" key="act">
                 <Link
                   href={`/exchange?beneficiary=${b.id}`}
@@ -210,7 +205,7 @@ export default function BeneficiariesView() {
           <div className="row g-3">
             <div className="col-12">
               <label htmlFor="benAlias" className="form-label">
-                Alias / nickname <span className="text-danger">*</span>
+                Nickname <span className="text-danger">*</span>
               </label>
               <input
                 type="text"
@@ -222,6 +217,7 @@ export default function BeneficiariesView() {
                 onChange={(e) => setForm({ ...form, alias: e.target.value })}
               />
             </div>
+            {!editingId && <>
             <div className="col-md-6">
               <label htmlFor="benCountry" className="form-label">Destination country</label>
               <select
@@ -236,25 +232,12 @@ export default function BeneficiariesView() {
               </select>
             </div>
             <div className="col-md-6">
-              <label htmlFor="benCurrency" className="form-label">Currency</label>
-              <select
-                id="benCurrency"
-                className="form-select"
-                value={form.currency}
-                onChange={(e) => setForm({ ...form, currency: e.target.value })}
-              >
-                {CURRENCIES.map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-            </div>
-            <div className="col-md-6">
               <label htmlFor="benChannel" className="form-label">Channel</label>
               <select
                 id="benChannel"
                 className="form-select"
                 value={form.channel}
-                onChange={(e) => setForm({ ...form, channel: e.target.value })}
+                onChange={(e) => setForm({ ...form, channel: e.target.value, provider: '', account_number: '' })}
               >
                 {CHANNELS.map(([value, label]) => (
                   <option value={value} key={value}>
@@ -264,26 +247,26 @@ export default function BeneficiariesView() {
               </select>
             </div>
             <div className="col-md-6">
+              <label htmlFor="benProvider" className="form-label">{form.channel === 'mobile_money' ? 'Carrier' : 'Bank code'}</label>
+              <input id="benProvider" required maxLength={64} className="form-control" value={form.provider}
+                onChange={e => setForm({ ...form, provider: e.target.value })} />
+            </div>
+            <div className="col-md-6">
               <label htmlFor="benAccount" className="form-label">
-                Account / MSISDN (encrypted){' '}
-                {!editingId ? (
-                  <span className="text-danger">*</span>
-                ) : (
-                  <small className="text-muted">(leave blank to keep)</small>
-                )}
+                {form.channel === 'mobile_money' ? 'Phone with country code' : 'Account number'}
               </label>
               <input
                 type="text"
                 id="benAccount"
                 className="form-control font-monospace"
-                placeholder="0123456789 or +254…"
-                required={!editingId}
+                placeholder={form.channel === 'mobile_money' ? '+254…' : '0123456789'}
+                required minLength={7} maxLength={64}
                 value={form.account_number}
                 onChange={(e) => setForm({ ...form, account_number: e.target.value })}
               />
             </div>
             <div className="col-12">
-              <label htmlFor="benAccName" className="form-label">Account name at bank</label>
+              <label htmlFor="benAccName" className="form-label">Account name</label>
               <input
                 type="text"
                 id="benAccName"
@@ -293,6 +276,7 @@ export default function BeneficiariesView() {
                 onChange={(e) => setForm({ ...form, account_name: e.target.value })}
               />
             </div>
+            </>}
           </div>
         </form>
       </Modal>

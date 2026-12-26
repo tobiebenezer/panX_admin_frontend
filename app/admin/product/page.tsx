@@ -114,11 +114,11 @@ export default function ProductGrowthPage() {
   };
 
   return (
-    <div className="container-fluid pb-5">
+    <div className="workspace-page">
       {/* Title */}
       <div className="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
         <div>
-          <h4 className="fw-bold fs-20 text-dark m-0">Product & Comms</h4>
+          <h1 className="page-main-title">Communications</h1>
         </div>
 
         <div className="d-flex align-items-center gap-2">
@@ -128,7 +128,7 @@ export default function ProductGrowthPage() {
               className="btn btn-primary btn-sm d-flex align-items-center gap-1"
               onClick={() => setBannerModalOpen(true)}
             >
-              <i className="ti ti-plus" /> New Announcement
+              <i className="ti ti-plus" /> New announcement
             </button>
           )}
           <Link href="/admin/approvals" className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
@@ -146,7 +146,7 @@ export default function ProductGrowthPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'messaging' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setActiveTab('messaging')}
               >
-                <i className="ti ti-mail me-1" /> Notification Templates ({templates.length})
+                Templates ({templates.length})
               </button>
             </li>
             <li className="nav-item">
@@ -154,7 +154,7 @@ export default function ProductGrowthPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'announcements' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setActiveTab('announcements')}
               >
-                <i className="ti ti-speakerphone me-1" /> In-App Announcements ({banners.filter((b) => b.status === 'ACTIVE').length} Live)
+                Announcements ({banners.filter((b) => b.status === 'ACTIVE').length} Live)
               </button>
             </li>
           </ul>
@@ -201,7 +201,7 @@ export default function ProductGrowthPage() {
                             className="btn btn-sm btn-outline-secondary py-1 px-2 fs-12"
                             onClick={() => setPreviewTemplate(t)}
                           >
-                            Preview & Test
+                            Preview
                           </button>
                           <button
                             type="button"
@@ -215,7 +215,8 @@ export default function ProductGrowthPage() {
                           <button
                             type="button"
                             className="btn btn-sm btn-outline-secondary py-1 px-2 fs-12"
-                            onClick={() => setNotesTarget({ id: t.id, title: t.name })}
+                          aria-label={`Notes for ${t.name}`}
+                          onClick={() => setNotesTarget({ id: t.id, title: t.name })}
                           >
                             <i className="ti ti-notes" />
                           </button>
@@ -328,7 +329,7 @@ export default function ProductGrowthPage() {
                 Cancel
               </button>
               <button type="submit" className="btn btn-primary btn-sm">
-                Send Test Notification
+                Send test
               </button>
             </div>
           </form>

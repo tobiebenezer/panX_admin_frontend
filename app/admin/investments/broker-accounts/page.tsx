@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import Link from 'next/link';
 import { PageHeader, Modal } from '@/components/ui';
 import { fmtDate } from '@/lib/format';
 import { useToast } from '@/components/Toast';
@@ -72,51 +71,8 @@ export default function BrokerAccountsPage() {
   return (
     <div>
       <PageHeader
-        title="Broker Partner Customer Accounts"
-        badge={<span className="badge bg-primary-subtle text-primary border border-primary-subtle">Depository Custody Roster</span>}
-        actions={
-          <div className="d-flex align-items-center gap-2">
-            <Link href="/admin/investments/console" className="btn btn-outline-secondary btn-sm">
-              <i className="ti ti-arrow-left me-1" /> Console Overview
-            </Link>
-            <Link href="/admin/investments/orders" className="btn btn-outline-primary btn-sm">
-              <i className="ti ti-arrows-transfer-up me-1" /> Orders Monitor
-            </Link>
-          </div>
-        }
+        title="Broker accounts preview"
       />
-
-      {/* KPI Cards */}
-      <div className="row g-3 mb-4">
-        <div className="col-12 col-md-3">
-          <div className="card border-0 shadow-sm p-3">
-            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Total Broker Accounts</div>
-            <div className="fs-22 fw-bold text-dark">{accounts.length}</div>
-            <div className="fs-12 text-muted mt-1">Across 2 custodial brokers</div>
-          </div>
-        </div>
-        <div className="col-12 col-md-3">
-          <div className="card border-0 shadow-sm p-3">
-            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Active Accounts</div>
-            <div className="fs-22 fw-bold text-success">{accounts.filter((a) => a.status === 'ACTIVE').length}</div>
-            <div className="fs-12 text-muted mt-1">Clearing trades normally</div>
-          </div>
-        </div>
-        <div className="col-12 col-md-3">
-          <div className="card border-0 shadow-sm p-3">
-            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Failed Opening / Attention</div>
-            <div className="fs-22 fw-bold text-danger">{accounts.filter((a) => a.status === 'FAILED_OPENING').length}</div>
-            <div className="fs-12 text-muted mt-1">Awaiting retry or documentation</div>
-          </div>
-        </div>
-        <div className="col-12 col-md-3">
-          <div className="card border-0 shadow-sm p-3">
-            <div className="text-muted fs-12 text-uppercase fw-semibold mb-1">Risk Disclosures Signed</div>
-            <div className="fs-22 fw-bold text-primary">{accounts.filter((a) => a.riskDisclosureSigned).length} / {accounts.length}</div>
-            <div className="fs-12 text-muted mt-1">100% regulatory coverage</div>
-          </div>
-        </div>
-      </div>
 
       {/* Search and Filters */}
       <div className="card border-0 shadow-sm mb-4">
@@ -142,7 +98,7 @@ export default function BrokerAccountsPage() {
                 value={brokerFilter}
                 onChange={(e) => setBrokerFilter(e.target.value as any)}
               >
-                <option value="ALL">All Broker Partners</option>
+                <option value="ALL">All Brokers</option>
                 <option value="NGX_CHAPEL_HILL">Chapel Hill Denham (NGX)</option>
                 <option value="DRIVEWEALTH_US">DriveWealth LLC (US)</option>
               </select>
@@ -172,36 +128,36 @@ export default function BrokerAccountsPage() {
       {/* Master Broker Accounts Table (Single Responsibility) */}
       <div className="card border-0 shadow-sm">
         <div className="table-responsive">
-          <table className="table table-hover align-middle mb-0 fs-13">
+          <table className="table stack-table table-hover align-middle mb-0 fs-13">
             <thead className="table-light text-muted text-uppercase fs-11">
               <tr>
-                <th className="ps-4">Customer &amp; ID</th>
-                <th>Broker Partner</th>
-                <th>Broker Account Reference</th>
-                <th>Opened Date</th>
-                <th>ID Verification</th>
-                <th>Risk Disclosure</th>
+                <th className="ps-4">Client</th>
+                <th>Broker</th>
+                <th>Account</th>
+                <th>Opened</th>
+                <th>Identity</th>
+                <th>Disclosure</th>
                 <th>Status</th>
-                <th className="pe-4 text-end">Staff Actions</th>
+                <th className="pe-4 text-end">Actions</th>
               </tr>
             </thead>
             <tbody>
               {filteredAccounts.map((acc) => (
                 <tr key={acc.id}>
-                  <td className="ps-4">
+                  <td data-label="Client" className="ps-4">
                     <div className="fw-bold text-dark">{acc.customerName}</div>
                     <div className="text-muted font-sans fs-11">{acc.customerId}</div>
                   </td>
-                  <td>
+                  <td data-label="Broker">
                     <span className={`badge ${acc.brokerPartner === 'NGX_CHAPEL_HILL' ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-primary-subtle text-primary border border-primary-subtle'}`}>
                       {acc.brokerPartner === 'NGX_CHAPEL_HILL' ? 'Chapel Hill (NGX)' : 'DriveWealth (US)'}
                     </span>
                   </td>
-                  <td>
+                  <td data-label="Account">
                     <span className="font-sans fw-bold text-dark">{acc.brokerAccountRef}</span>
                   </td>
-                  <td className="text-muted">{fmtDate(acc.openedDate)}</td>
-                  <td>
+                  <td data-label="Opened" className="text-muted">{fmtDate(acc.openedDate)}</td>
+                  <td data-label="Identity">
                     {acc.identityVerified ? (
                       <span className="badge bg-success-subtle text-success border border-success-subtle">
                         <i className="ti ti-check me-1" /> Verified
@@ -212,7 +168,7 @@ export default function BrokerAccountsPage() {
                       </span>
                     )}
                   </td>
-                  <td>
+                  <td data-label="Disclosure">
                     {acc.riskDisclosureSigned ? (
                       <span className="badge bg-success-subtle text-success border border-success-subtle">
                         <i className="ti ti-file-certificate me-1" /> Signed
@@ -223,7 +179,7 @@ export default function BrokerAccountsPage() {
                       </span>
                     )}
                   </td>
-                  <td>
+                  <td data-label="Status">
                     {acc.status === 'ACTIVE' && <span className="badge bg-success text-white">ACTIVE</span>}
                     {acc.status === 'SUSPENDED' && <span className="badge bg-warning text-dark">SUSPENDED</span>}
                     {acc.status === 'FAILED_OPENING' && (
@@ -238,14 +194,14 @@ export default function BrokerAccountsPage() {
                       <span className="badge bg-secondary text-white">PENDING DOCS</span>
                     )}
                   </td>
-                  <td className="pe-4 text-end">
+                  <td data-label="Actions" className="pe-4 text-end">
                     {acc.status === 'FAILED_OPENING' ? (
                       <button
                         type="button"
                         className="btn btn-sm btn-outline-primary py-1 px-3 fs-12"
                         onClick={() => handleOpenRetry(acc)}
                       >
-                        <i className="ti ti-refresh me-1" /> Retry Opening
+                        Retry Opening
                       </button>
                     ) : (
                       <button
@@ -253,7 +209,7 @@ export default function BrokerAccountsPage() {
                         className="btn btn-sm btn-outline-secondary py-1 px-3 fs-12"
                         onClick={() => toast('info', `Account ${acc.brokerAccountRef} profile re-synced with broker custodian.`)}
                       >
-                        <i className="ti ti-refresh me-1" /> Re-sync
+                        Re-sync
                       </button>
                     )}
                   </td>
@@ -283,7 +239,7 @@ export default function BrokerAccountsPage() {
               <strong>Previous Failure:</strong> {retryModal.account.failureReason || 'Document ingestion failed'}
             </div>
             <div className="mb-3">
-              <label className="form-label fs-12 text-uppercase text-muted fw-bold">Target Broker Partner</label>
+              <label className="form-label fs-12 text-uppercase text-muted fw-bold">Target Broker</label>
               <input
                 type="text"
                 className="form-control form-control-sm bg-light"
@@ -310,7 +266,7 @@ export default function BrokerAccountsPage() {
                 Cancel
               </button>
               <button type="submit" className="btn btn-sm btn-primary">
-                Dispatch Account Opening Request
+                Request account
               </button>
             </div>
           </form>

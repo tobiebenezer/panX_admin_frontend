@@ -134,11 +134,11 @@ export default function LegalGovernancePage() {
   };
 
   return (
-    <div className="container-fluid pb-5">
+    <div className="workspace-page">
       {/* Title */}
       <div className="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
         <div>
-          <h4 className="fw-bold fs-20 text-dark m-0">Legal & Governance</h4>
+          <h1 className="page-main-title">Legal</h1>
         </div>
 
         <div className="d-flex align-items-center gap-2">
@@ -148,7 +148,7 @@ export default function LegalGovernancePage() {
               className="btn btn-primary btn-sm d-flex align-items-center gap-1"
               onClick={() => setNewDeadlineOpen(true)}
             >
-              <i className="ti ti-plus" /> Add Regulatory Obligation
+              <i className="ti ti-plus" /> Add obligation
             </button>
           )}
           {activeTab === 'auditor_access' && (
@@ -157,7 +157,7 @@ export default function LegalGovernancePage() {
               className="btn btn-primary btn-sm d-flex align-items-center gap-1"
               onClick={() => setGrantModalOpen(true)}
             >
-              <i className="ti ti-plus" /> Issue Auditor Access
+              <i className="ti ti-plus" /> Grant auditor access
             </button>
           )}
           <Link href="/admin/approvals" className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
@@ -175,7 +175,7 @@ export default function LegalGovernancePage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'calendar' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setActiveTab('calendar')}
               >
-                <i className="ti ti-calendar-event me-1" /> Regulatory Obligations & Deadlines ({deadlines.length})
+                Deadlines ({deadlines.length})
               </button>
             </li>
             <li className="nav-item">
@@ -183,7 +183,7 @@ export default function LegalGovernancePage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'policies' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setActiveTab('policies')}
               >
-                <i className="ti ti-file-text me-1" /> Policies & Terms
+                Policies & Terms
               </button>
             </li>
             <li className="nav-item">
@@ -191,7 +191,7 @@ export default function LegalGovernancePage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'auditor_access' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setActiveTab('auditor_access')}
               >
-                <i className="ti ti-user-check me-1" /> Auditor Inspection Access ({grants.filter((g) => g.status === 'ACTIVE').length})
+                Auditors ({grants.filter((g) => g.status === 'ACTIVE').length})
               </button>
             </li>
           </ul>
@@ -248,13 +248,14 @@ export default function LegalGovernancePage() {
                                 setSubmissionOfficer(d.responsibleLead);
                               }}
                             >
-                              Record Submission
+                              Record filing
                             </button>
                           )}
                           <button
                             type="button"
                             className="btn btn-sm btn-outline-secondary py-1 px-2 fs-12"
-                            onClick={() => setNotesTarget({ id: d.id, title: d.filingTitle })}
+                          aria-label={`Notes for ${d.filingTitle}`}
+                          onClick={() => setNotesTarget({ id: d.id, title: d.filingTitle })}
                           >
                             <i className="ti ti-notes" />
                           </button>

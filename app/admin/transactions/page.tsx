@@ -130,8 +130,8 @@ export default function AdminTransactionsPage() {
         title="Transactions"
         actions={
           <div className="d-flex gap-2">
-            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={loadTransactions}>
-              {loading ? 'Refreshing…' : 'Refresh'}
+            <button type="button" className="btn btn-outline-secondary btn-sm" title="Refresh" aria-label="Refresh" disabled={loading} onClick={loadTransactions}>
+              <i className="ti ti-refresh" aria-hidden="true" />
             </button>
             <Link href="/admin/transactions/stalled" className="btn btn-outline-secondary btn-sm">
               Stalled payments
@@ -150,7 +150,7 @@ export default function AdminTransactionsPage() {
             <input type="search" className="form-control" aria-label="Search transactions"
               placeholder="ID, quote, email or recipient" value={searchQuery}
               onChange={e => { setOffset(0); setSearchQuery(e.target.value); }} />
-            <label>Product on this page
+            <label>Product (this page)
               <select className="form-select" value={productFilter}
                 onChange={e => setProductFilter(e.target.value as typeof productFilter)}>
                 <option value="all">All products</option>
@@ -194,40 +194,7 @@ export default function AdminTransactionsPage() {
                 <strong key="out">{tx.output_amount} {tx.output_currency}</strong>,
                 <div key="state"><StatusPill status={tx.current_state} />{tx.failure_code && <small className="d-block text-danger">{tx.failure_code}</small>}</div>,
                 fmtDate(tx.created_at),
-                <div key="act" className="d-flex align-items-center gap-1">
-                    <button
-                      type="button"
-                      className="btn btn-default btn-icon btn-sm"
-                      onClick={() => setDetailTx(tx)}
-                      title="Transaction details"
-                    >
-                      <i className="ti ti-eye fs-lg" />
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost-success btn-icon btn-sm"
-                      onClick={() => openResolution(tx, 'force_complete')}
-                      title="Force Complete (Mark Paid)"
-                    >
-                      <i className="ti ti-check fs-lg" />
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost-primary btn-icon btn-sm"
-                      onClick={() => openResolution(tx, 'retry')}
-                      title="Manual Retry Payout"
-                    >
-                      <i className="ti ti-refresh fs-lg" />
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost-danger btn-icon btn-sm"
-                      onClick={() => openResolution(tx, 'reverse')}
-                      title="Reverse Transaction & Refund"
-                    >
-                      <i className="ti ti-arrow-back-up fs-lg" />
-                    </button>
-                </div>,
+                <button key="act" type="button" className="btn btn-light btn-sm" onClick={() => setDetailTx(tx)}>Details</button>,
               ]}
             />
           )}
@@ -280,7 +247,7 @@ export default function AdminTransactionsPage() {
                   openResolution(t, 'force_complete');
                 }}
               >
-                Mark as paid
+                Mark as paid externally
               </button>
               <button
                 type="button"
@@ -301,30 +268,36 @@ export default function AdminTransactionsPage() {
       {/* Manual Intervention & Resolution Modal */}
       {selectedTx && (
         <Modal
-          title={`Action: ${resolutionAction.replace('_', ' ')}`}
+          title={`Payment ${selectedTx.id}`}
           open={Boolean(selectedTx)}
           onClose={() => setSelectedTx(null)}
         >
           <form onSubmit={submitResolution}>
+            <p className="fw-bold">{selectedTx.output_amount} {selectedTx.output_currency} · {selectedTx.recipient_name || selectedTx.user_email || selectedTx.user_id}</p>
             <div className="mb-3">
-              <label className="form-label fs-13 fw-semibold">Action to Execute</label>
-              <select
+              <label className="form-label fs-13 fw-semibold" htmlFor="payment-action">Action</label>
+              <select id="payment-action"
                 className="form-select"
                 value={resolutionAction}
                 onChange={(e) => setResolutionAction(e.target.value as ResolutionAction)}
               >
-                <option value="force_complete">Force Complete (Mark Paid off-chain)</option>
-                <option value="retry">Retry Dispatch (Re-submit to provider rail)</option>
-                <option value="reverse">Reverse & Refund (Cancel and refund sender)</option>
+                <option value="force_complete">Mark as paid externally</option>
+                <option value="retry">Retry payout</option>
+                <option value="reverse">Reverse and refund</option>
               </select>
+              <p className="mt-2 text-danger" role="status">
+                {resolutionAction === 'retry' ? 'Check the provider first to avoid paying twice.' :
+                  resolutionAction === 'reverse' ? 'This reverses the payment and refunds the sender.' :
+                  'Only confirm if the recipient has received the money.'}
+              </p>
             </div>
 
             <div className="mb-3">
-              <label className="form-label fs-13 fw-semibold">Verification Reason & Notes</label>
-              <textarea
+              <label className="form-label fs-13 fw-semibold" htmlFor="payment-reason">Reason</label>
+              <textarea id="payment-reason"
                 className="form-control"
                 rows={3}
-                placeholder="Specify provider ticket ID, banking reference, or rationale for this intervention…"
+                placeholder="Ticket or bank reference"
                 value={resolutionReason}
                 onChange={(e) => setResolutionReason(e.target.value)}
                 required
@@ -346,7 +319,7 @@ export default function AdminTransactionsPage() {
                 className={`btn btn-sm ${resolutionAction === 'reverse' ? 'btn-danger' : 'btn-primary'}`}
                 disabled={submitting}
               >
-                {submitting ? 'Executing…' : 'Confirm & Execute Intervention'}
+                {submitting ? 'Executing…' : resolutionAction === 'retry' ? 'Retry payout' : resolutionAction === 'reverse' ? 'Reverse and refund' : 'Mark as paid externally'}
               </button>
             </div>
           </form>

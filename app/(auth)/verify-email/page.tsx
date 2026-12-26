@@ -48,7 +48,7 @@ export default function VerifyEmailPage() {
     <>
       <div className="mb-4">
         <h1>Verify your contact</h1>
-        <p className="text-muted fs-14 mb-0">Enter the one-time code we sent you</p>
+        <p className="text-muted fs-14 mb-0">Enter your verification code.</p>
       </div>
 
       {error ? (

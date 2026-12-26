@@ -6,6 +6,7 @@ import { fmtMoney, fmtDate } from '@/lib/format';
 import { useToast } from '@/components/Toast';
 import { MaskedField } from '@/components/admin/MaskedField';
 import { api } from '@/lib/api';
+import { MoreActions } from '@/components/ui';
 import { InternalNotesDrawer } from '@/components/admin/InternalNotesDrawer';
 
 interface AmlAlert {
@@ -221,12 +222,11 @@ export default function ComplianceRiskPage() {
   };
 
   return (
-    <div className="container-fluid pb-5">
+    <div className="workspace-page">
       {/* Title */}
       <div className="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
         <div>
-          <h4 className="fw-bold fs-20 text-dark m-0">Compliance &amp; AML Risk Desk</h4>
-          <small className="text-muted fs-12">Automated transaction monitoring, PEP sanctions screening, and regulatory SAR filings.</small>
+          <h1 className="page-main-title">Compliance</h1>
         </div>
 
         <div className="d-flex align-items-center gap-2">
@@ -236,62 +236,24 @@ export default function ComplianceRiskPage() {
             disabled={triggeringMonitoring}
             onClick={handleRunMonitoring}
           >
-            <i className="ti ti-refresh" /> {triggeringMonitoring ? 'Screening...' : 'Run AML Screening'}
+            <i className="ti ti-refresh" /> {triggeringMonitoring ? 'Screening...' : 'Run screening'}
           </button>
+          <MoreActions>
           <button
             type="button"
             className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1"
             disabled={triggeringExpiry}
             onClick={handleRunExpiry}
           >
-            <i className="ti ti-clock-check" /> {triggeringExpiry ? 'Checking...' : 'Check Expiries'}
+            {triggeringExpiry ? 'Checking…' : 'Check expiries'}
           </button>
           <Link href="/admin/kyc" className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
-            <i className="ti ti-id" /> KYC Queue
+            Verification
           </Link>
           <Link href="/admin/approvals" className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
-            <i className="ti ti-checklist" /> Approvals
+            Approvals
           </Link>
-        </div>
-      </div>
-
-      {/* Metric Cards */}
-      <div className="row g-3 mb-4">
-        <div className="col-md-3 col-6">
-          <div className="card border shadow-none rounded-3 p-3 bg-white h-100">
-            <span className="text-secondary fs-12 d-block">Open AML Alerts</span>
-            <div className="d-flex align-items-baseline gap-2 mt-1">
-              <span className="fs-22 fw-bold text-dark">{alerts.filter((a) => a.status !== 'CLEARED' && a.status !== 'SAR_FILED').length}</span>
-              <span className="fs-12 text-muted">pending</span>
-            </div>
-          </div>
-        </div>
-        <div className="col-md-3 col-6">
-          <div className="card border shadow-none rounded-3 p-3 bg-white h-100">
-            <span className="text-secondary fs-12 d-block">Upcoming Filings</span>
-            <div className="d-flex align-items-baseline gap-2 mt-1">
-              <span className="fs-22 fw-bold text-dark">{SAMPLE_FILINGS.length}</span>
-              <span className="fs-12 text-muted">registered</span>
-            </div>
-          </div>
-        </div>
-        <div className="col-md-3 col-6">
-          <div className="card border shadow-none rounded-3 p-3 bg-white h-100">
-            <span className="text-secondary fs-12 d-block">Sanctions Clean</span>
-            <div className="d-flex align-items-baseline gap-2 mt-1">
-              <span className="fs-22 fw-bold text-success">99.9%</span>
-              <span className="fs-12 text-muted">verified</span>
-            </div>
-          </div>
-        </div>
-        <div className="col-md-3 col-6">
-          <div className="card border shadow-none rounded-3 p-3 bg-white h-100">
-            <span className="text-secondary fs-12 d-block">Travel Rule</span>
-            <div className="d-flex align-items-baseline gap-2 mt-1">
-              <span className="fs-22 fw-bold text-dark">1</span>
-              <span className="fs-12 text-muted">exception</span>
-            </div>
-          </div>
+          </MoreActions>
         </div>
       </div>
 
@@ -304,7 +266,7 @@ export default function ComplianceRiskPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'monitoring' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setActiveTab('monitoring')}
               >
-                <i className="ti ti-shield-alert me-1" /> Monitoring Alerts ({alerts.length})
+                Alerts ({alerts.length})
               </button>
             </li>
             <li className="nav-item">
@@ -312,7 +274,7 @@ export default function ComplianceRiskPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'filings' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setActiveTab('filings')}
               >
-                <i className="ti ti-file-certificate me-1" /> SAR / STR Register ({SAMPLE_FILINGS.length})
+                SAR / STR preview
               </button>
             </li>
             <li className="nav-item">
@@ -320,7 +282,7 @@ export default function ComplianceRiskPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'travel_rule' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setActiveTab('travel_rule')}
               >
-                <i className="ti ti-arrows-right-left me-1" /> FATF Travel Rule ({SAMPLE_TRAVEL_RULE.length})
+                Travel rule preview
               </button>
             </li>
             <li className="nav-item">
@@ -328,7 +290,7 @@ export default function ComplianceRiskPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'sanctions' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setActiveTab('sanctions')}
               >
-                <i className="ti ti-user-exclamation me-1" /> PEP & Sanctions Screening
+                Screening
               </button>
             </li>
             <li className="nav-item">
@@ -336,7 +298,7 @@ export default function ComplianceRiskPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${activeTab === 'privacy' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setActiveTab('privacy')}
               >
-                <i className="ti ti-lock-access me-1" /> PII &amp; Privacy Audit Logs
+                Privacy log
               </button>
             </li>
           </ul>
@@ -422,7 +384,7 @@ export default function ComplianceRiskPage() {
                             onClick={() => handleOpenAction(a, 'clear')}
                             disabled={a.status === 'CLEARED' || a.status === 'SAR_FILED'}
                           >
-                            <i className="ti ti-check me-1" /> Clear
+                            Clear
                           </button>
                           <button
                             type="button"
@@ -431,7 +393,7 @@ export default function ComplianceRiskPage() {
                             onClick={() => handleOpenAction(a, 'edd')}
                             disabled={a.status === 'CLEARED' || a.status === 'SAR_FILED'}
                           >
-                            <i className="ti ti-file-text me-1" /> EDD
+                            EDD
                           </button>
                           <button
                             type="button"
@@ -440,7 +402,7 @@ export default function ComplianceRiskPage() {
                             onClick={() => handleOpenAction(a, 'sar')}
                             disabled={a.status === 'SAR_FILED'}
                           >
-                            <i className="ti ti-file-alert me-1" /> SAR
+                            SAR
                           </button>
                           <button
                             type="button"
@@ -537,7 +499,7 @@ export default function ComplianceRiskPage() {
             <div>
               <div className="d-flex align-items-center justify-content-between mb-3">
                 <div>
-                  <h6 className="fw-bold fs-14 text-dark m-0">Sanctions & Politically Exposed Persons (PEP) Screen</h6>
+                  <h6 className="fw-bold fs-14 text-dark m-0">Sanctions and PEPs</h6>
                   <small className="text-muted">Synchronized overnight against OFAC, UN Sanctions, and NFIU PEP registers.</small>
                 </div>
                 <button
@@ -545,7 +507,7 @@ export default function ComplianceRiskPage() {
                   className="btn btn-sm btn-outline-secondary"
                   onClick={() => toast('info', 'Screening database synchronized. 0 confirmed matches.')}
                 >
-                  <i className="ti ti-refresh me-1" /> Re-sync Watchlists
+                  Re-sync Watchlists
                 </button>
               </div>
 
@@ -561,8 +523,7 @@ export default function ComplianceRiskPage() {
             <div>
               <div className="d-flex align-items-center justify-content-between mb-3">
                 <div>
-                  <h6 className="fw-bold fs-14 text-dark m-0">PII &amp; Protected Identity Access Audit Logs</h6>
-                  <small className="text-muted">Zero-trust audit trail tracking every staff member who unmasks BVN, NIN, Phone, or ID documents.</small>
+                  <h6 className="fw-bold fs-14 text-dark m-0">Identity access</h6>
                 </div>
                 <button
                   type="button"
@@ -570,19 +531,19 @@ export default function ComplianceRiskPage() {
                   onClick={loadPrivacyLogs}
                   disabled={loadingLogs}
                 >
-                  <i className="ti ti-refresh me-1" /> Refresh Logs
+                  Refresh Logs
                 </button>
               </div>
 
               {loadingLogs ? (
                 <div className="text-center p-4 text-muted">
-                  <span className="spinner-border spinner-border-sm me-2" /> Loading privacy access audit records...
+                  <span className="spinner-border spinner-border-sm me-2" /> Loading…
                 </div>
               ) : privacyLogs.length === 0 ? (
                 <div className="p-4 text-center border border-dashed rounded bg-light-subtle">
                   <i className="ti ti-lock-check fs-24 text-success d-block mb-1" />
                   <p className="text-dark fw-semibold fs-13 mb-1">No Unmasking Violations</p>
-                  <p className="text-muted fs-12 mb-0">All customer PII access is currently protected and masked under standard zero-trust protocol.</p>
+                  <p className="text-muted fs-12 mb-0">No access records</p>
                 </div>
               ) : (
                 <div className="table-responsive">

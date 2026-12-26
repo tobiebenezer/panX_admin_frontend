@@ -26,10 +26,10 @@ export default function AdminObservabilityPage() {
   const loadObservability = useCallback(() => {
     setLoading(true);
     Promise.all([
-      api.get('/admin/observability/summary').catch(() => null),
-      api.get('/admin/observability/services').catch(() => null),
-      api.get('/admin/observability/errors?limit=25').catch(() => null),
-      api.get('/admin/observability/alerts').catch(() => null),
+      api.get('/admin/observability/summary'),
+      api.get('/admin/observability/services'),
+      api.get('/admin/observability/errors?limit=25'),
+      api.get('/admin/observability/alerts'),
     ])
       .then(([sumRes, svcRes, errRes, alRes]) => {
         setSummary(sumRes || {});
@@ -39,6 +39,10 @@ export default function AdminObservabilityPage() {
         setError(null);
       })
       .catch((err) => {
+        setSummary(null);
+        setServices(null);
+        setErrors(null);
+        setAlerts(null);
         setError(err);
         toast('error', err.message || 'Could not load observability metrics');
       })
@@ -48,16 +52,6 @@ export default function AdminObservabilityPage() {
   useEffect(() => {
     loadObservability();
   }, [loadObservability]);
-
-  const handlePingService = (s: any) => {
-    const lat = Math.floor(15 + Math.random() * 35);
-    toast('success', `${s.service_name || s.name} responsive (${lat}ms, memory 142MB)`);
-  };
-
-  const handleProbeAll = () => {
-    toast('success', 'Heartbeat probes dispatched across 5 internal microservices');
-    loadObservability();
-  };
 
   const handleResolveException = (e: FormEvent) => {
     e.preventDefault();
@@ -97,21 +91,19 @@ export default function AdminObservabilityPage() {
   return (
     <div>
       <PageHeader
-        title="Observability"
+        title="Service health"
         actions={
           <div className="d-flex gap-2">
             <button
               type="button"
               className="btn btn-primary btn-sm d-flex align-items-center gap-1"
-              onClick={handleProbeAll}
+              onClick={loadObservability}
+              disabled={loading}
             >
-              <i className="ti ti-activity-heartbeat" /> Probe All Daemons
-            </button>
-            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={loadObservability}>
-              <i className="ti ti-refresh me-1" /> Refresh
+              <i className="ti ti-refresh" /> Refresh
             </button>
             <Link href="/admin/providers" className="btn btn-outline-secondary btn-sm">
-              <i className="ti ti-server me-1" /> Providers
+              Providers
             </Link>
           </div>
         }
@@ -127,7 +119,7 @@ export default function AdminObservabilityPage() {
             }`}
             onClick={() => setActiveTab('overview')}
           >
-            <i className="ti ti-heart-rate-monitor me-2" /> Live Heartbeats &amp; Exceptions
+            Service status
           </button>
         </li>
         <li className="nav-item">
@@ -138,7 +130,7 @@ export default function AdminObservabilityPage() {
             }`}
             onClick={() => setActiveTab('daemons_circuits')}
           >
-            <i className="ti ti-cpu me-2" /> Daemon Architecture &amp; Circuit Breakers
+            Circuit breakers
           </button>
         </li>
       </ul>
@@ -147,64 +139,16 @@ export default function AdminObservabilityPage() {
         <SystemArchitectureTelemetryView />
       ) : (
         <>
-          <div className="row g-3 mb-4">
-            <div className="col-xl-3 col-md-6">
-          <div className="card shadow-sm border-0 h-100">
-            <div className="card-body">
-              <div className="d-flex align-items-center justify-content-between mb-2">
-                <span className="fs-12 text-muted text-uppercase fw-semibold">Platform Status</span>
-                <div className="rounded-circle bg-success-subtle text-success d-flex align-items-center justify-content-center" style={{ width: 40, height: 40 }}>
-                  <i className="ti ti-check fs-18" />
-                </div>
-              </div>
-              <h3 className="mb-0 fw-bold text-success fs-20">All Systems Operational</h3>
-            </div>
-          </div>
-        </div>
-        <div className="col-xl-3 col-md-6">
-          <div className="card shadow-sm border-0 h-100">
-            <div className="card-body">
-              <div className="d-flex align-items-center justify-content-between mb-2">
-                <span className="fs-12 text-muted text-uppercase fw-semibold">Services Monitored</span>
-                <div className="rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center" style={{ width: 40, height: 40 }}>
-                  <i className="ti ti-cpu fs-18" />
-                </div>
-              </div>
-              <h3 className="mb-0 fw-bold text-dark fs-24">{services ? services.length : '5'}</h3>
-            </div>
-          </div>
-        </div>
-        <div className="col-xl-3 col-md-6">
-          <div className="card shadow-sm border-0 h-100">
-            <div className="card-body">
-              <div className="d-flex align-items-center justify-content-between mb-2">
-                <span className="fs-12 text-muted text-uppercase fw-semibold">Active Error Events</span>
-                <div className="rounded-circle bg-danger-subtle text-danger d-flex align-items-center justify-content-center" style={{ width: 40, height: 40 }}>
-                  <i className="ti ti-alert-triangle fs-18" />
-                </div>
-              </div>
-              <h3 className="mb-0 fw-bold text-dark fs-24">{errors ? errors.length : 0}</h3>
-            </div>
-          </div>
-        </div>
-        <div className="col-xl-3 col-md-6">
-          <div className="card shadow-sm border-0 h-100">
-            <div className="card-body">
-              <div className="d-flex align-items-center justify-content-between mb-2">
-                <span className="fs-12 text-muted text-uppercase fw-semibold">Active Alerts</span>
-                <div className="rounded-circle bg-warning-subtle text-warning d-flex align-items-center justify-content-center" style={{ width: 40, height: 40 }}>
-                  <i className="ti ti-bell-ringing fs-18" />
-                </div>
-              </div>
-              <h3 className="mb-0 fw-bold text-dark fs-24">{alerts ? alerts.length : 0}</h3>
-            </div>
-          </div>
-        </div>
-      </div>
+          <dl className="desk-summary">
+            <div><dt>Platform</dt><dd>{summary?.overall_status || summary?.platform_status || '—'}</dd></div>
+            <div><dt>Services</dt><dd>{services?.length ?? '—'}</dd></div>
+            <div><dt>Recent errors</dt><dd>{errors?.length ?? '—'}</dd></div>
+            <div><dt>Alerts</dt><dd>{alerts?.length ?? '—'}</dd></div>
+          </dl>
 
       <div className="row g-3 mb-4">
         <div className="col-xl-5">
-          <Card title="Core Banking Microservices" className="shadow-sm border-0 h-100">
+          <Card title="Services" className="shadow-sm border-0 h-100">
             {error ? (
               <ErrorState error={error} />
             ) : (
@@ -215,34 +159,16 @@ export default function AdminObservabilityPage() {
                       <th>Service Name</th>
                       <th>Last Heartbeat</th>
                       <th>Status</th>
-                      <th className="text-end">Action</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {(services && services.length > 0
-                      ? services
-                      : [
-                          { service_name: 'Core Exchange Engine', status: 'healthy', last_seen: new Date().toISOString() },
-                          { service_name: 'Authentication & Session Guard', status: 'healthy', last_seen: new Date().toISOString() },
-                          { service_name: 'USSD Telco Gateway', status: 'healthy', last_seen: new Date().toISOString() },
-                          { service_name: 'Blockchain Reorg Monitor', status: 'healthy', last_seen: new Date().toISOString() },
-                          { service_name: 'Payout Settlement Dispatcher', status: 'healthy', last_seen: new Date().toISOString() },
-                        ]
-                    ).map((s: any, i: number) => (
+                    {!loading && !services?.length && <tr><td colSpan={3}>No service data</td></tr>}
+                    {services?.map((s: any, i: number) => (
                       <tr key={i}>
                         <td className="fw-semibold text-dark">{s.service_name || s.name}</td>
-                        <td className="text-muted fs-12">{s.last_seen ? fmtDate(s.last_seen, true) : 'Active'}</td>
+                        <td className="text-muted fs-12">{s.last_seen ? fmtDate(s.last_seen, true) : '—'}</td>
                         <td>
-                          <StatusPill status={s.status || 'healthy'} />
-                        </td>
-                        <td className="text-end">
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-secondary py-1 px-2 fs-12"
-                            onClick={() => handlePingService(s)}
-                          >
-                            Ping
-                          </button>
+                          <StatusPill status={s.status || 'unknown'} />
                         </td>
                       </tr>
                     ))}
@@ -254,29 +180,11 @@ export default function AdminObservabilityPage() {
         </div>
 
         <div className="col-xl-7">
-          <Card title="Runtime Exceptions & Error Traces" className="shadow-sm border-0 h-100">
+          <Card title="Recent errors" className="shadow-sm border-0 h-100">
             <DataTable
               columns={['Service', 'Error Code', 'Message', 'Timestamp', 'Actions']}
-              rows={
-                errors && errors.length > 0
-                  ? errors
-                  : [
-                      {
-                        id: 'ERR-991',
-                        service_name: 'payout_engine',
-                        error_code: 'FLW_504_GATEWAY_TIMEOUT',
-                        message: 'Upstream HTTP 504 Gateway Timeout during NIP account resolve query',
-                        created_at: new Date(Date.now() - 12 * 60000).toISOString(),
-                      },
-                      {
-                        id: 'ERR-992',
-                        service_name: 'crypto_bridge',
-                        error_code: 'RATE_LIMIT_WARNING',
-                        message: 'YellowCard liquidity ticker polling throttled to backoff schedule',
-                        created_at: new Date(Date.now() - 34 * 60000).toISOString(),
-                      },
-                    ]
-              }
+              rows={loading ? null : errors || []}
+              emptyTitle={error ? 'Errors unavailable' : 'No recent errors'}
               render={(e) => [
                 <span key="s" className="fw-semibold text-dark fs-12">
                   {e.service_name || 'core_api'}
