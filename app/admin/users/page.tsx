@@ -434,9 +434,29 @@ export default function AdminUsersPage() {
     toast('success', `Active sessions terminated for ${activeUser.display_name}.`);
   };
 
-  const handleReset2FA = () => {
+  const handleReset2FA = async () => {
     if (!activeUser) return;
-    toast('success', `2FA credentials reset. Recovery instructions sent to verified phone.`);
+    const reason =
+      window.prompt(
+        `Reason for disabling authenticator app (2FA) for ${activeUser.display_name}:`,
+        'Customer requested authenticator reset'
+      ) || '';
+    if (!reason.trim()) return;
+    try {
+      const res: any = await api.post(
+        `/admin/users/${encodeURIComponent(activeUser.id)}/mfa/disable`,
+        { reason: reason.trim() }
+      );
+      const updated = { ...activeUser, mfa_configured: false };
+      setActiveUser(updated);
+      setUsers((prev) => prev.map((u) => (u.id === activeUser.id ? updated : u)));
+      toast(
+        'success',
+        `Authenticator app MFA disabled (${res?.removed_methods ?? 0} removed).`
+      );
+    } catch (err) {
+      toast('error', (err as Error).message || 'Could not disable 2FA');
+    }
   };
 
   const handleSendPasswordReset = async () => {
@@ -469,15 +489,12 @@ export default function AdminUsersPage() {
       {/* Title */}
       <div className="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
         <div>
-          <h1 className="page-main-title">Customer 360</h1>
+          <h1 className="page-main-title">Customers</h1>
         </div>
 
         <div className="d-flex align-items-center gap-2">
           <Link href="/admin/kyc" className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
-            <i className="ti ti-scan" /> Verification Queue
-          </Link>
-          <Link href="/admin/approvals" className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
-            <i className="ti ti-checklist" /> Approvals
+            <i className="ti ti-scan" /> Verification
           </Link>
         </div>
       </div>
@@ -491,7 +508,7 @@ export default function AdminUsersPage() {
                 className={`nav-link py-3 fs-13 fw-semibold ${tab === 'directory' ? 'active text-primary' : 'text-muted'}`}
                 onClick={() => setTab('directory')}
               >
-                Customers
+                All
               </button>
             </li>
             <li className="nav-item">
@@ -542,7 +559,7 @@ export default function AdminUsersPage() {
                 />
               </div>
             </div>
-            <div className="col-md-3">
+            <div className="col-5 col-md-3">
               <select
                 className="form-select form-select-sm"
                 aria-label="Verification tier" value={tierFilter}
@@ -554,7 +571,7 @@ export default function AdminUsersPage() {
                 <option value="tier_3">Tier 3 (Proof of Address & KYB)</option>
               </select>
             </div>
-            <div className="col-md-2">
+            <div className="col-5 col-md-2">
               <select
                 className="form-select form-select-sm"
                 aria-label="Account status" value={statusFilter}
@@ -565,9 +582,9 @@ export default function AdminUsersPage() {
                 <option value="suspended">Suspended</option>
               </select>
             </div>
-            <div className="col-md-2 text-end">
-              <button type="button" className="btn btn-sm btn-outline-secondary w-100" disabled={!searchQuery && !tierFilter && !statusFilter} onClick={() => { setSearchQuery(''); setTierFilter(''); setStatusFilter(''); }}>
-                Reset
+            <div className="col-2 col-md-2 text-end">
+              <button title="Reset" aria-label="Reset" type="button" className="btn btn-sm btn-outline-secondary w-100" disabled={!searchQuery && !tierFilter && !statusFilter} onClick={() => { setSearchQuery(''); setTierFilter(''); setStatusFilter(''); }}>
+                <i className="ti ti-filter-off" />
               </button>
             </div>
           </div>
@@ -685,7 +702,7 @@ export default function AdminUsersPage() {
                             setActiveProfileTab('actions');
                           }}
                         >
-                          <i className="ti ti-adjustments me-1" /> Operations
+                          Operations
                         </button>
                         <button
                           type="button"
@@ -764,7 +781,7 @@ export default function AdminUsersPage() {
                     className="btn btn-sm btn-outline-warning text-dark fw-semibold"
                     onClick={() => handleLaunchImpersonation(activeUser)}
                   >
-                    <i className="ti ti-eye-exclamation me-1" /> Impersonate for Support
+                    Impersonate for Support
                   </button>
                   <button type="button" className="btn-close" onClick={() => setActiveUser(null)} />
                 </div>
@@ -802,7 +819,7 @@ export default function AdminUsersPage() {
                       className={`nav-link py-2 fs-13 ${activeProfileTab === 'actions' ? 'active fw-bold text-success' : ''}`}
                       onClick={() => setActiveProfileTab('actions')}
                     >
-                      <i className="ti ti-adjustments me-1" /> Account Operations
+                      Account Operations
                     </button>
                   </li>
                   <li className="nav-item">
@@ -810,7 +827,7 @@ export default function AdminUsersPage() {
                       className={`nav-link py-2 fs-13 ${activeProfileTab === 'roles_permissions' ? 'active fw-bold text-primary' : ''}`}
                       onClick={() => setActiveProfileTab('roles_permissions')}
                     >
-                      <i className="ti ti-shield-lock me-1" /> Roles &amp; Permissions
+                      Roles
                     </button>
                   </li>
                 </ul>
@@ -901,16 +918,13 @@ export default function AdminUsersPage() {
                           <h6 className="fw-bold fs-14 text-dark mb-1">
                             <i className="ti ti-coin me-1 text-warning" /> Crypto Deposit Addresses (Multi-Network)
                           </h6>
-                          <div className="text-muted fs-11">
-                            Allocated from Quidax Omnibus Custody. Zero-gas architecture: direct settlement to FX corridor under 2 minutes.
-                          </div>
                         </div>
                         <button
                           type="button"
                           className="btn btn-sm btn-outline-primary fs-12"
                           onClick={() => setAllocateModal({ isOpen: true, asset: 'USDT', network: 'TRC20' })}
                         >
-                          <i className="ti ti-plus me-1" /> Allocate Network Address
+                          Allocate Network Address
                         </button>
                       </div>
 
@@ -920,13 +934,13 @@ export default function AdminUsersPage() {
                         </div>
                       ) : userCryptoAddresses.length === 0 ? (
                         <div className="p-3 text-center border border-dashed rounded bg-light-subtle">
-                          <p className="text-muted fs-12 mb-2">No dedicated crypto deposit addresses allocated for this user yet.</p>
+                          <p className="text-muted fs-12 mb-2">No deposit addresses</p>
                           <button
                             type="button"
                             className="btn btn-sm btn-primary fs-12"
                             onClick={() => setAllocateModal({ isOpen: true, asset: 'USDT', network: 'TRC20' })}
                           >
-                            <i className="ti ti-plus me-1" /> Allocate Deposit Address
+                            Allocate Deposit Address
                           </button>
                         </div>
                       ) : (
@@ -994,7 +1008,7 @@ export default function AdminUsersPage() {
                   <div className="card p-3 border-0 bg-white shadow-sm">
                     <h6 className="fw-bold fs-14 text-dark mb-3">Equities & ETF Custody Portfolio</h6>
                     {activeUser.holdings.length === 0 ? (
-                      <p className="text-muted fs-13 m-0">No active stock positions held by this user.</p>
+                      <p className="text-muted fs-13 m-0">No open positions</p>
                     ) : (
                       <div className="table-responsive">
                         <table className="table table-hover align-middle mb-0">
@@ -1076,7 +1090,7 @@ export default function AdminUsersPage() {
                             disabled={actionLoading}
                             className="btn btn-sm btn-primary w-100"
                           >
-                            <i className="ti ti-check me-1" /> Apply Tier Change
+                            Apply Tier Change
                           </button>
                         </form>
                       </div>
@@ -1123,7 +1137,7 @@ export default function AdminUsersPage() {
                             disabled={actionLoading}
                             className={`btn btn-sm w-100 ${statusForm.status === 'active' ? 'btn-outline-success' : 'btn-outline-danger'}`}
                           >
-                            <i className="ti ti-device-floppy me-1" /> Update Status & Restrictions
+                            Update Status & Restrictions
                           </button>
                         </form>
                       </div>
@@ -1162,9 +1176,6 @@ export default function AdminUsersPage() {
                         <h6 className="fw-bold fs-14 text-dark mb-2">
                           <i className="ti ti-key me-1 text-warning" /> Security & Access Controls
                         </h6>
-                        <p className="text-muted fs-12 mb-3">
-                          Immediate safeguards for compromised or disputed accounts.
-                        </p>
                         <div className="d-flex flex-column gap-2">
                           <button
                             type="button"
@@ -1206,7 +1217,7 @@ export default function AdminUsersPage() {
                             <i className="ti ti-badge me-1 text-primary" /> Assigned Roles
                           </h6>
                           <small className="text-muted">
-                            System and administrative roles assigned to this account. Role changes undergo dual-control maker-checker review.
+                            Role changes require a second approver.
                           </small>
                         </div>
                         <div className="d-flex gap-2">
@@ -1215,14 +1226,14 @@ export default function AdminUsersPage() {
                             className="btn btn-sm btn-primary"
                             onClick={() => setRoleModal({ isOpen: true, action: 'assign', role: 'operations', reason: '' })}
                           >
-                            <i className="ti ti-plus me-1" /> Assign Role
+                            Assign Role
                           </button>
                           <button
                             type="button"
                             className="btn btn-sm btn-outline-danger"
                             onClick={() => setRoleModal({ isOpen: true, action: 'revoke', role: (userEffectivePerms?.roles?.[0] || 'operations'), reason: '' })}
                           >
-                            <i className="ti ti-minus me-1" /> Revoke Role
+                            Revoke Role
                           </button>
                         </div>
                       </div>
@@ -1241,7 +1252,7 @@ export default function AdminUsersPage() {
                           ))
                         ) : (
                           <div className="p-3 bg-light rounded text-muted fs-12 w-100">
-                            No administrative roles assigned. User operates under default retail customer policies.
+                            Default customer permissions
                           </div>
                         )}
                       </div>
@@ -1263,7 +1274,7 @@ export default function AdminUsersPage() {
                           className="btn btn-sm btn-outline-secondary"
                           onClick={() => activeUser && loadUserPermissions(activeUser.id)}
                         >
-                          <i className="ti ti-refresh me-1" /> Refresh
+                          Refresh
                         </button>
                       </div>
 
@@ -1349,7 +1360,7 @@ export default function AdminUsersPage() {
                           className="btn btn-sm btn-outline-primary"
                           onClick={() => setOverrideModal({ isOpen: true, permission: 'transactions:intervene', accessType: 'ALLOW', reason: '' })}
                         >
-                          <i className="ti ti-plus me-1" /> Add Permission Override
+                          Add Permission Override
                         </button>
                       </div>
 
@@ -1390,7 +1401,7 @@ export default function AdminUsersPage() {
                                       className="btn btn-link text-danger p-0 fs-12"
                                       onClick={() => handleRemoveOverride(ov.permission_code)}
                                     >
-                                      <i className="ti ti-trash me-1" /> Remove
+                                      Remove
                                     </button>
                                   </td>
                                 </tr>
@@ -1414,7 +1425,7 @@ export default function AdminUsersPage() {
                   className="btn btn-sm btn-outline-secondary"
                   onClick={() => setNotesTarget({ id: activeUser.id, title: activeUser.display_name })}
                 >
-                  <i className="ti ti-notes me-1" /> Notes & Hand-Over
+                  Notes & Hand-Over
                 </button>
                 <button type="button" className="btn btn-sm btn-primary" onClick={() => setActiveUser(null)}>
                   Close 360 View

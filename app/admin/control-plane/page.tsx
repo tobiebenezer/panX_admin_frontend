@@ -54,6 +54,62 @@ export default function ControlPlanePage() {
   const [draftOpen, setDraftOpen] = useState(false);
   const [draftJson, setDraftJson] = useState('');
   const [promotePreview, setPromotePreview] = useState<{ table: string; id: string; preview: unknown } | null>(null);
+  const [mfaPolicy, setMfaPolicy] = useState<{
+    authenticator_app_enabled: boolean;
+    enforce_for_superadmin: boolean;
+    reason?: string;
+    updated_at?: string;
+  } | null>(null);
+  const [mfaPolicyReason, setMfaPolicyReason] = useState('');
+  const [mfaPolicyBusy, setMfaPolicyBusy] = useState(false);
+  const [mfaPolicyError, setMfaPolicyError] = useState<string | null>(null);
+
+  const loadMfaPolicy = useCallback(() => {
+    setMfaPolicyError(null);
+    api
+      .get('/admin/auth/mfa-policy')
+      .then((data: any) => {
+        if (data && typeof data.authenticator_app_enabled === 'boolean') {
+          setMfaPolicy(data);
+        } else {
+          setMfaPolicyError('Invalid MFA policy response');
+        }
+      })
+      .catch((err) => {
+        setMfaPolicyError((err as Error).message || 'Could not load MFA policy');
+      });
+  }, []);
+
+  useEffect(() => {
+    loadMfaPolicy();
+  }, [loadMfaPolicy]);
+
+  async function toggleMfaPolicy() {
+    if (!mfaPolicy || mfaPolicyBusy) return;
+    const nextEnabled = !mfaPolicy.authenticator_app_enabled;
+    const reason =
+      mfaPolicyReason.trim() ||
+      (nextEnabled ? 'Re-enabled authenticator apps' : 'Disabled authenticator apps app-wide');
+    setMfaPolicyBusy(true);
+    try {
+      const updated: any = await api.put('/admin/auth/mfa-policy', {
+        authenticator_app_enabled: nextEnabled,
+        reason,
+      });
+      setMfaPolicy(updated);
+      setMfaPolicyReason('');
+      toast(
+        'success',
+        nextEnabled
+          ? 'Authenticator apps enabled app-wide'
+          : 'Authenticator apps disabled for non-superadmin users'
+      );
+    } catch (err) {
+      toast('error', (err as Error).message || 'Could not update MFA policy');
+    } finally {
+      setMfaPolicyBusy(false);
+    }
+  }
 
   const fail = useCallback(
     (t: TabName, err: unknown) => {
@@ -481,7 +537,7 @@ export default function ControlPlanePage() {
   return (
     <div>
       <PageHeader
-        title="Control Plane"
+        title="Emergency controls"
         breadcrumb="Control Plane"
         actions={
           impersonation ? (
@@ -510,6 +566,58 @@ export default function ControlPlanePage() {
         ))}
       </ul>
 
+      <Card className="shadow-sm border-0 mb-3">
+        <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
+          <div>
+            <div className="fw-semibold fs-14">Authenticator App (TOTP) Policy</div>
+            <div className="fs-12 text-muted">
+              {mfaPolicyError ? (
+                <span className="text-danger">
+                  {mfaPolicyError}{' '}
+                  <button
+                    type="button"
+                    className="btn btn-link btn-sm p-0 align-baseline"
+                    onClick={loadMfaPolicy}
+                  >
+                    Retry
+                  </button>
+                </span>
+              ) : mfaPolicy?.authenticator_app_enabled === false ? (
+                'Disabled app-wide for non-superadmin users. Superadmin accounts always require MFA.'
+              ) : (
+                'Enabled app-wide. Superadmin accounts always require MFA.'
+              )}
+              {!mfaPolicyError && mfaPolicy?.updated_at ? ` · Last updated ${fmtDate(mfaPolicy.updated_at, true)}` : ''}
+            </div>
+          </div>
+          <div className="d-flex flex-wrap align-items-center gap-2">
+            <input
+              type="text"
+              className="form-control form-control-sm"
+              style={{ width: 220 }}
+              placeholder="Audit reason (optional)"
+              value={mfaPolicyReason}
+              onChange={(e) => setMfaPolicyReason(e.target.value)}
+              disabled={mfaPolicyBusy || !mfaPolicy}
+            />
+            <button
+              type="button"
+              className={`btn btn-sm ${
+                mfaPolicy?.authenticator_app_enabled === false ? 'btn-primary' : 'btn-outline-danger'
+              }`}
+              disabled={mfaPolicyBusy || !mfaPolicy}
+              onClick={toggleMfaPolicy}
+            >
+              {mfaPolicyBusy
+                ? 'Saving…'
+                : mfaPolicy?.authenticator_app_enabled === false
+                  ? 'Enable app-wide'
+                  : 'Disable app-wide'}
+            </button>
+          </div>
+        </div>
+      </Card>
+
       <Card
         title={TAB_TITLES[tab]}
         className="shadow-sm border-0"
@@ -525,7 +633,7 @@ export default function ControlPlanePage() {
                 setKsReason('');
               }}
             >
-              <i className="ti ti-alert-octagon me-1" /> Activate kill switch
+              Activate kill switch
             </button>
           ) : tab === 'config' ? (
             <div className="d-flex gap-2 align-items-center">
@@ -552,7 +660,7 @@ export default function ControlPlanePage() {
                   setDraftJson('');
                 }}
               >
-                <i className="ti ti-plus me-1" /> Stage draft
+                Stage draft
               </button>
             </div>
           ) : undefined
@@ -645,7 +753,7 @@ export default function ControlPlanePage() {
           </>
         }
       >
-        <p className="fs-12 text-muted mb-2">Resolution note (mandatory retroactive review):</p>
+        <p className="fs-12 text-muted mb-2">Resolution note (required)</p>
         <textarea className="form-control" rows={3} value={resolveNote} onChange={(e) => setResolveNote(e.target.value)} autoFocus />
       </Modal>
 

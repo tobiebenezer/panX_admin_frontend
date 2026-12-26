@@ -82,6 +82,32 @@ function resolveDummyFallback(path: string, method: string = 'GET', body?: unkno
   const m = method.toUpperCase();
 
   if (cleanPath.startsWith('/admin/approvals')) return demoApprovals(path, m, body);
+  if (cleanPath === '/admin/auth/mfa-policy') {
+    const pKey = 'demo.mfaPolicy';
+    const current = JSON.parse(sessionStorage.getItem(pKey) || 'null') || {
+      authenticator_app_enabled: true,
+      enforce_for_superadmin: true,
+      reason: 'Initial launch default',
+      updated_at: new Date().toISOString(),
+    };
+    if (m === 'PUT' && body && typeof body === 'object') {
+      const payload = body as { authenticator_app_enabled?: boolean; reason?: string };
+      const updated = {
+        ...current,
+        authenticator_app_enabled: Boolean(payload.authenticator_app_enabled),
+        enforce_for_superadmin: true,
+        reason: payload.reason || 'Updated by administrator',
+        updated_at: new Date().toISOString(),
+      };
+      sessionStorage.setItem(pKey, JSON.stringify(updated));
+      return updated;
+    }
+    return current;
+  }
+  if (/^\/admin\/users\/[^/]+\/mfa\/disable$/.test(cleanPath) && m === 'POST') {
+    const userId = cleanPath.split('/')[3];
+    return { disabled: true, user_id: userId, removed_methods: 1 };
+  }
   if (cleanPath === '/admin/corridors/payout-routing' || cleanPath === '/admin/corridors/payout-routing/history') {
     const sKey = 'demo.payoutRoutingSettings';
     const hKey = 'demo.payoutRoutingHistory';
@@ -341,6 +367,9 @@ function resolveDummyFallback(path: string, method: string = 'GET', body?: unkno
   }
 
   // Transactions
+  if (cleanPath === '/admin/control-dashboard') {
+    return { pending_kyc_reviews: 3, open_disputes: 1 };
+  }
   if (cleanPath === '/admin/transactions/stalled') {
     return {
       transactions: [

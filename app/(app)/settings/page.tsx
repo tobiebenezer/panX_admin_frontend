@@ -7,7 +7,12 @@ import { PageHeader, Card, Skeleton, EmptyState, ErrorState, Modal, OtpInput, Da
 import { useToast } from '@/components/Toast';
 import { fmtDate } from '@/lib/format';
 
-const CHANNELS = ['email', 'sms', 'push'];
+interface Preference {
+  key: string;
+  channel: string;
+  mandatory: boolean;
+  enabled: boolean;
+}
 
 export default function SettingsPage() {
   const { toast } = useToast();
@@ -29,12 +34,15 @@ export default function SettingsPage() {
   const [confirming, setConfirming] = useState(false);
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
 
+  const [authenticatorAppEnabled, setAuthenticatorAppEnabled] = useState(true);
+
   const loadMfa = useCallback(() => {
     setMfaLoading(true);
     api
       .get('/auth/mfa')
       .then((data: any) => {
         setMethods(listOf<any>(data, 'methods', 'items'));
+        setAuthenticatorAppEnabled(data?.authenticator_app_enabled !== false);
         setMfaError(null);
       })
       .catch((err) => setMfaError(err))
@@ -43,12 +51,18 @@ export default function SettingsPage() {
 
   useEffect(loadMfa, [loadMfa]);
 
-  const totpMethod = methods.find((m) => /totp/i.test(String(m.method_type || m.type)));
+  const totpMethod = methods.find(
+    (m) =>
+      /authenticator_app|totp/i.test(String(m.method_type || m.type)) &&
+      Boolean(m.verified_at)
+  );
   const smsMethod = methods.find((m) => /sms/i.test(String(m.method_type || m.type)));
 
   async function disableFactor(method: any) {
+    const password = window.prompt('Enter your current password to disable this MFA method:') || '';
+    if (!password) return;
     try {
-      await api.del(`/auth/mfa/${encodeURIComponent(method.id)}`);
+      await api.post(`/auth/mfa/${encodeURIComponent(method.id)}/disable`, { password });
       toast('success', 'Factor disabled');
       loadMfa();
     } catch (err) {
@@ -57,8 +71,10 @@ export default function SettingsPage() {
   }
 
   async function startSms() {
+    const password = window.prompt('Enter your current password to enable SMS MFA:') || '';
+    if (!password) return;
     try {
-      const r: any = await api.post('/auth/mfa/sms/enable', {});
+      const r: any = await api.post('/auth/mfa/sms/enable', { password });
       setCode('');
       setSetup({
         kind: 'sms',
@@ -72,13 +88,19 @@ export default function SettingsPage() {
   }
 
   async function startTotp() {
+    if (!authenticatorAppEnabled) {
+      toast('error', 'Authenticator app MFA is currently disabled by platform policy');
+      return;
+    }
+    const password = window.prompt('Enter your current password to set up an authenticator app:') || '';
+    if (!password) return;
     try {
-      const r: any = await api.post('/auth/mfa/totp/setup', {});
+      const r: any = await api.post('/auth/mfa/totp/setup', { password });
       setCode('');
       setSetup({
         kind: 'totp',
         label: '2. Enter the current 6-digit code',
-        secret: r.secret || '',
+        secret: r.method_id || r.secret || '',
         info: { secret: r.secret || '', uri: r.otpauth_uri || '' },
       });
     } catch (err) {
@@ -93,7 +115,7 @@ export default function SettingsPage() {
     try {
       const call = setup.ticket
         ? api.post('/auth/mfa/sms/confirm', { ticket: setup.ticket, code })
-        : api.post('/auth/mfa/totp/confirm', { secret: setup.secret, code });
+        : api.post('/auth/mfa/totp/confirm', { method_id: setup.secret, code });
       const r: any = await call;
       toast('success', r.recovery_codes ? 'Enabled — save recovery codes' : 'Enabled');
       if (r.recovery_codes) setRecoveryCodes(r.recovery_codes || []);
@@ -183,13 +205,14 @@ export default function SettingsPage() {
   /* Notification preferences */
   const [prefsLoading, setPrefsLoading] = useState(true);
   const [prefsError, setPrefsError] = useState<unknown>(null);
-  const [prefs, setPrefs] = useState<any[]>([]);
+  const [prefs, setPrefs] = useState<Preference[]>([]);
+  const [savingPref, setSavingPref] = useState(false);
 
   useEffect(() => {
     api
       .get('/notifications/preferences')
       .then((data: any) => {
-        setPrefs(data.preferences || data.items || []);
+        setPrefs((data.preferences || data.items || []).filter((row: Preference) => row.key && row.channel));
         setPrefsError(null);
       })
       .catch((err) => setPrefsError(err))
@@ -197,19 +220,17 @@ export default function SettingsPage() {
   }, []);
 
   async function togglePref(eventType: string, channel: string, checked: boolean) {
-    const channels = CHANNELS.filter((ch) => {
-      if (ch === channel) return checked;
-      const row = prefs.find((p) => String(p.event_type || p.event) === eventType);
-      return row ? String(row.channels || '').indexOf(ch) >= 0 : false;
-    });
+    setSavingPref(true);
     setPrefs((prev) =>
-      prev.map((p) => (String(p.event_type || p.event) === eventType ? { ...p, channels: channels.join(',') } : p))
+      prev.map(p => p.key === eventType && p.channel === channel ? { ...p, enabled: checked } : p)
     );
     try {
-      await api.put('/notifications/preferences', [{ event: eventType, channels }]);
-      toast('success', 'Preferences updated');
+      await api.put('/notifications/preferences', { preferences: [{ key: eventType, channel, enabled: checked }] });
     } catch (err) {
+      setPrefs(prefs);
       toast('error', (err as Error).message);
+    } finally {
+      setSavingPref(false);
     }
   }
 
@@ -273,7 +294,7 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader
-        title="Account Settings"
+        title="Settings"
         breadcrumb="Settings"
       />
       <div className="row g-3">
@@ -302,8 +323,12 @@ export default function SettingsPage() {
                     <i className="ti ti-shield-lock me-2 text-muted fs-18" />
                     Authenticator app (TOTP)
                   </span>
-                  <button className="btn btn-outline-secondary btn-sm" onClick={totpMethod ? () => disableFactor(totpMethod) : startTotp}>
-                    {totpMethod ? 'Disable' : 'Set up'}
+                  <button
+                    className="btn btn-outline-secondary btn-sm"
+                    disabled={!totpMethod && !authenticatorAppEnabled}
+                    onClick={totpMethod ? () => disableFactor(totpMethod) : startTotp}
+                  >
+                    {totpMethod ? 'Disable' : authenticatorAppEnabled ? 'Set up' : 'Disabled'}
                   </button>
                 </div>
                 {setup ? (
@@ -342,25 +367,24 @@ export default function SettingsPage() {
             ) : prefsError ? (
               <ErrorState error={prefsError} />
             ) : prefs.length ? (
-              prefs.map((p, i) => {
-                const eventType = String(p.event_type || p.event);
-                const on = (ch: string) => String(p.channels || '').indexOf(ch) >= 0;
+              Array.from(new Set(prefs.map(p => p.key)), eventType => {
                 return (
-                  <div key={eventType || i} className="d-flex justify-content-between align-items-center py-2 border-bottom border-light">
-                    <span className="text-capitalize fs-13">{eventType.replace(/_/g, ' ')}</span>
-                    <div className="d-flex gap-2">
-                      {CHANNELS.map((ch) => (
+                  <div key={eventType} className="d-flex flex-wrap gap-2 justify-content-between align-items-center py-2 border-bottom border-light">
+                    <span className="text-capitalize fs-13">{eventType.replace(/[._]/g, ' ')}</span>
+                    <div className="d-flex gap-2 flex-wrap">
+                      {prefs.filter(p => p.key === eventType).map(({channel: ch, mandatory, enabled}) => (
                         <div key={ch} className="form-check form-check-inline m-0">
                           <input
                             type="checkbox"
                             className="form-check-input"
-                            checked={on(ch)}
+                            checked={enabled}
+                            disabled={savingPref || mandatory}
                             onChange={(e) => togglePref(eventType, ch, e.target.checked)}
-                            title={ch}
+                            title={mandatory ? 'Required' : ch}
                             id={`pref-${eventType}-${ch}`}
                           />
                           <label className="form-check-label fs-11 text-muted text-uppercase" htmlFor={`pref-${eventType}-${ch}`}>
-                            {ch}
+                            {ch.replace('_', ' ')}
                           </label>
                         </div>
                       ))}
@@ -373,7 +397,7 @@ export default function SettingsPage() {
             )}
           </Card>
 
-          <Card title="Account Settings" subtitle="Security policies &amp; direct alerts" className="shadow-sm border-0 mb-3">
+          <Card title="Account Settings" className="shadow-sm border-0 mb-3">
             <form onSubmit={saveSettings}>
               <div className="d-flex align-items-center justify-content-between py-2 border-bottom border-light">
                 <span className="fs-13">Two-factor required for payouts</span>
@@ -410,7 +434,7 @@ export default function SettingsPage() {
               </div>
               <div className="mt-3">
                 <button type="submit" className="btn btn-outline-secondary btn-sm" disabled={savingSettings}>
-                  <i className="ti ti-check me-1" /> Save settings
+                  Save settings
                 </button>
               </div>
             </form>
@@ -419,13 +443,12 @@ export default function SettingsPage() {
 
         <div className="col-lg-6">
           <Card
-            title="Active Sessions"
-            subtitle="Logged in devices and browser sessions"
+            title="Sessions"
             className="shadow-sm border-0 mb-3"
             bodyClassName="p-0"
             actions={
               <button className="btn btn-outline-danger btn-sm" onClick={logoutAll}>
-                <i className="ti ti-logout me-1" /> Sign out everywhere
+                Sign out everywhere
               </button>
             }
           >
@@ -468,7 +491,7 @@ export default function SettingsPage() {
             bodyClassName="p-0"
             actions={
               <button className="btn btn-primary btn-sm" onClick={() => setNewKeyOpen(true)}>
-                <i className="ti ti-key me-1" /> New key
+                New key
               </button>
             }
           >
@@ -523,7 +546,7 @@ export default function SettingsPage() {
           </div>
           <small className="text-muted d-block mb-3">Scope: read:transactions</small>
           <button type="submit" className="btn btn-primary btn-sm" disabled={creatingKey || !newKeyName.trim()}>
-            <i className="ti ti-key me-1" /> Create key
+            Create key
           </button>
         </form>
       </Modal>
