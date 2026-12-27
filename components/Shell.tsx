@@ -51,6 +51,87 @@ function Brand({ home, compact }: { home: string; compact: boolean }) {
   );
 }
 
+const workspaces = [
+  { href: '/admin', name: 'Backoffice', icon: 'briefcase', hint: 'Customers & operations' },
+  { href: '/admin/bills', name: 'Bill Payments', icon: 'receipt', hint: 'Payments & billers' },
+  { href: '/admin/investments', name: 'Investments', icon: 'chart-candle', hint: 'Portfolios & trading' },
+  { href: '/admin/observability', name: 'Dev Console', icon: 'terminal-2', hint: 'Systems & logs' },
+];
+
+function WorkspacePicker({ home, compact, onSwitch }: {
+  home: string; compact: boolean; onSwitch: () => void;
+}) {
+  const active = workspaces.find(item => item.href === home)!;
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    const menu = panel.current!;
+    const close = () => menu.hidePopover();
+    const sync = () => setOpen(menu.matches(':popover-open'));
+    menu.addEventListener('toggle', sync);
+    window.addEventListener('resize', close);
+    const scroller = trigger.current?.closest('.scrollbar');
+    scroller?.addEventListener('scroll', close);
+    return () => {
+      menu.removeEventListener('toggle', sync);
+      window.removeEventListener('resize', close);
+      scroller?.removeEventListener('scroll', close);
+    };
+  }, []);
+
+  function toggle() {
+    const menu = panel.current!;
+    if (menu.matches(':popover-open')) return menu.hidePopover();
+    const box = trigger.current!.getBoundingClientRect();
+    const top = compact ? box.top : box.bottom + 6;
+    menu.style.left = `${compact ? box.right + 14 : box.left}px`;
+    menu.style.top = `${top}px`;
+    menu.style.maxHeight = `calc(100dvh - ${top + 10}px)`;
+    menu.showPopover();
+    menu.querySelector<HTMLElement>('[aria-current]')?.focus({ preventScroll: true });
+  }
+
+  return (
+    <nav className="workspace-picker" aria-label="Workspaces"
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) panel.current?.hidePopover();
+      }}
+      onKeyDown={event => {
+        if (event.key === 'Escape' && panel.current?.matches(':popover-open')) {
+          event.stopPropagation();
+          panel.current.hidePopover();
+          trigger.current?.focus();
+        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          if (!panel.current?.matches(':popover-open')) return toggle();
+          const links = Array.from(panel.current.querySelectorAll('a'));
+          const index = links.indexOf(event.target as HTMLAnchorElement);
+          links[(index + (event.key === 'ArrowDown' ? 1 : -1) + links.length) % links.length].focus();
+        }
+      }}>
+      <button type="button" ref={trigger} onClick={toggle} className="workspace-trigger"
+        aria-expanded={open} aria-controls="workspace-options" aria-label={`Switch workspace: ${active.name}`}
+        title={compact ? `Switch workspace: ${active.name}` : undefined}>
+        <i className={`workspace-mark ti ti-${active.icon}`} aria-hidden="true" />
+        {!compact && <><span><small>Workspace</small>{active.name}</span>
+          <i className={`ti ti-chevron-${open ? 'up' : 'down'}`} aria-hidden="true" /></>}
+      </button>
+      <div id="workspace-options" popover="manual" className="workspace-options" ref={panel}>
+        {workspaces.map(item => (
+          <Link key={item.href} href={item.href} aria-current={item === active ? 'true' : undefined}
+            onClick={() => { panel.current?.hidePopover(); onSwitch(); }}>
+            <i className={`workspace-mark ti ti-${item.icon}`} aria-hidden="true" />
+            <span>{item.name}<small>{item.hint}</small></span>
+            {item === active && <i className="ti ti-check" aria-hidden="true" />}
+          </Link>
+        ))}
+      </div>
+    </nav>
+  );
+}
+
 function Sidebar({
   sections,
   pathname,
@@ -68,7 +149,6 @@ function Sidebar({
 
   const dev = sections === DEV_NAV;
   const investing = sections === INVESTMENT_SIDEBAR;
-  const router = useRouter();
   const bills = sections === BILL_NAV;
   const home = dev ? '/admin/observability' : investing ? '/admin/investments' : bills ? '/admin/bills' : '/admin';
   const [expanded, setExpanded] = useState<string>();
@@ -89,19 +169,7 @@ function Sidebar({
 
       <div className="scrollbar" data-simplebar>
         {sections !== CUSTOMER_NAV && (
-          <nav className="workspace-picker" aria-label="Workspaces">
-            <i aria-hidden="true" className={`ti ${dev ? 'ti-terminal-2' : investing ? 'ti-chart-candle' : bills ? 'ti-receipt' : 'ti-briefcase'}`} />
-            <select aria-label="Workspace" value={home} onChange={event => {
-              onCloseMobile();
-              router.push(event.target.value);
-            }}>
-              <option value="/admin">Backoffice</option>
-              <option value="/admin/bills">Bill Payments</option>
-              <option value="/admin/investments">Investments</option>
-              <option value="/admin/observability">Dev Console</option>
-            </select>
-            <i aria-hidden="true" className="ti ti-selector" />
-          </nav>
+          <WorkspacePicker home={home} compact={compact} onSwitch={onCloseMobile} />
         )}
         <ul className="side-nav">
           {sections.map((sec, secIdx) => (
