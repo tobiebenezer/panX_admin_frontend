@@ -35,7 +35,7 @@ function normalize(item: Record<string, any>): ApprovalRequest {
     title: item.title || action.charAt(0).toUpperCase() + action.slice(1),
     status: item.status?.toUpperCase(),
     maker_id: item.maker_id ?? item.requested_by,
-    maker_name: item.maker_name || item.requester_name || item.requested_by,
+    maker_name: item.maker_name || item.requester_name || item.requester_email || item.requested_by,
     created_at: item.created_at ?? item.requested_at,
     target_entity: item.target_entity || [item.entity_type, item.entity_id].filter(Boolean).join(' '),
     reason: item.reason ?? item.payload?.reason,
@@ -128,7 +128,7 @@ export default function AdminApprovalsPage() {
             ))}
           </div>
           <input type="search" className="form-control approval-search" aria-label="Search requests on this page"
-            placeholder="Search this page" value={query} onChange={e => setQuery(e.target.value)} />
+            placeholder="Search by requester email, action, or ID" value={query} onChange={e => setQuery(e.target.value)} />
         </div>
         {loading || error || !visible.length ? (
           <p className="text-muted py-4 text-center" role="status">{loading ? 'Loading requests…' : error ||

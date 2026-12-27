@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, FormEvent } from 'react';
 import Link from 'next/link';
 import { api, listOf } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
@@ -22,6 +22,7 @@ interface NetworkSummary {
 interface AllocatedAddressItem {
   id: string;
   user_id: string;
+  user_email?: string;
   asset: string;
   network: string;
   address: string;
@@ -104,7 +105,8 @@ export default function AdminCryptoPage() {
   const [activeTab, setActiveTab] = useState<'networks' | 'addresses'>('networks');
 
   // Networks pool analytics state
-  const [networks, setNetworks] = useState<NetworkSummary[]>(DEFAULT_NETWORKS);
+  const allowMockInit = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+  const [networks, setNetworks] = useState<NetworkSummary[]>(allowMockInit ? DEFAULT_NETWORKS : []);
   const [totalAddresses, setTotalAddresses] = useState(0);
 
   // Allocated Addresses directory state
@@ -123,51 +125,80 @@ export default function AdminCryptoPage() {
   const [targetNetwork, setTargetNetwork] = useState('TRC20');
   const [submittingAllocate, setSubmittingAllocate] = useState(false);
 
+  const requestRef = useRef(0);
   const loadData = useCallback(() => {
+    const current = ++requestRef.current;
     setLoading(true);
+    setError(null);
+    const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+    let firstErr: unknown = null;
+    const capture = (err: unknown) => {
+      if (!firstErr) firstErr = err;
+      return null;
+    };
+    const addrParams = new URLSearchParams({ limit: '100' });
+    if (searchUser.trim()) addrParams.set('q', searchUser.trim());
     Promise.all([
-      api.get('/admin/crypto/networks').catch(() => null),
-      api.get('/admin/crypto/addresses?limit=100').catch(() => null),
+      api.get('/admin/crypto/networks').catch(capture),
+      api.get(`/admin/crypto/addresses?${addrParams.toString()}`).catch(capture),
     ])
       .then(([netRes, addrRes]) => {
+        if (current !== requestRef.current) return;
         if (netRes && netRes.networks) {
           setNetworks(netRes.networks);
           setTotalAddresses(netRes.total_allocated_addresses || 0);
-        } else {
+        } else if (allowMock) {
           setNetworks(DEFAULT_NETWORKS);
           setTotalAddresses(DEFAULT_NETWORKS.reduce((acc, n) => acc + n.allocated_addresses, 0));
+        } else {
+          setNetworks([]);
+          setTotalAddresses(0);
         }
 
         const items = listOf<AllocatedAddressItem>(addrRes, 'items');
         setAddresses(items);
         setAddressTotal(addrRes?.total ?? items.length);
-        setError(null);
+        if (!allowMock && firstErr) {
+          setError(firstErr);
+          const e = firstErr as any;
+          toast('error', e?.payload?.error || e?.message || 'Could not load crypto desk');
+        } else {
+          setError(null);
+        }
       })
       .catch((err) => {
+        if (current !== requestRef.current) return;
         setError(err);
         toast('error', err?.payload?.error || err?.message || 'Could not load crypto desk');
       })
-      .finally(() => setLoading(false));
-  }, [toast]);
+      .finally(() => {
+        if (current === requestRef.current) setLoading(false);
+      });
+  }, [searchUser, toast]);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    const timer = window.setTimeout(loadData, searchUser.trim() ? 250 : 0);
+    return () => {
+      clearTimeout(timer);
+      requestRef.current++;
+    };
+  }, [loadData, searchUser]);
 
   const handleAllocateSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!targetUserId.trim()) {
-      toast('error', 'Please enter a valid User ID (UUID)');
+    const target = targetUserId.trim();
+    if (!target) {
+      toast('error', 'Please enter a customer email address');
       return;
     }
     setSubmittingAllocate(true);
 
+    const payload = target.includes('@')
+      ? { email: target, asset: targetAsset, network: targetNetwork }
+      : { user_id: target, asset: targetAsset, network: targetNetwork };
+
     api
-      .post('/admin/crypto/addresses/allocate', {
-        user_id: targetUserId.trim(),
-        asset: targetAsset,
-        network: targetNetwork,
-      })
+      .post('/admin/crypto/addresses/allocate', payload)
       .then((res: any) => {
         toast('success', `Allocated ${res.asset} deposit address on ${res.network} (${res.provider_name})`);
         setAllocateOpen(false);
@@ -179,7 +210,8 @@ export default function AdminCryptoPage() {
         if (allowMock) {
           const mockAddr: AllocatedAddressItem = {
             id: `da-${Date.now()}`,
-            user_id: targetUserId.trim(),
+            user_id: target,
+            user_email: target.includes('@') ? target : undefined,
             asset: targetAsset,
             network: targetNetwork,
             address: targetNetwork === 'TRC20' ? `TX${Date.now()}TronAddress` : `0x${Date.now()}EthAddress`,
@@ -209,9 +241,10 @@ export default function AdminCryptoPage() {
     if (searchUser.trim()) {
       const q = searchUser.toLowerCase();
       const match =
-        a.user_id.toLowerCase().includes(q) ||
-        a.address.toLowerCase().includes(q) ||
-        a.asset.toLowerCase().includes(q);
+        (a.user_email || '').toLowerCase().includes(q) ||
+        (a.user_id || '').toLowerCase().includes(q) ||
+        (a.address || '').toLowerCase().includes(q) ||
+        (a.asset || '').toLowerCase().includes(q);
       if (!match) return false;
     }
     return true;
@@ -234,6 +267,12 @@ export default function AdminCryptoPage() {
       />
 
       {/* KPI Cards */}
+      {Boolean(error) && (
+        <div className="alert alert-danger d-flex align-items-center justify-content-between gap-2 mb-3 py-2 fs-13" role="alert">
+          <span>{(error as any)?.payload?.error || (error as any)?.message || 'Could not load crypto custody data'}</span>
+          <button type="button" className="btn btn-sm btn-outline-danger" onClick={loadData}>Retry</button>
+        </div>
+      )}
       <div className="row g-3 mb-4 metric-row">
         <div className="col-12 col-md-3">
           <div className="card border-0 shadow-sm p-3">
@@ -360,7 +399,7 @@ export default function AdminCryptoPage() {
                 <input
                   type="search"
                   className="form-control bg-light border-0"
-                  placeholder="Filter by User ID, Crypto Address, or Asset…"
+                  placeholder="Search by customer email, crypto address, or asset…"
                   value={searchUser}
                   onChange={(e) => setSearchUser(e.target.value)}
                 />
@@ -400,12 +439,12 @@ export default function AdminCryptoPage() {
             <ErrorState error={error} />
           ) : (
             <DataTable
-              columns={['User ID', 'Asset & Network', 'Deposit Address', 'Custodian Provider', 'Status', 'Generated Date']}
+              columns={['Customer', 'Asset & Network', 'Deposit Address', 'Custodian Provider', 'Status', 'Generated Date']}
               rows={filteredAddresses}
               render={(addr) => [
                 <div key="u" className="d-flex flex-column">
-                  <Link href={`/admin/users`} className="font-monospace fs-12 text-primary fw-semibold text-decoration-none">
-                    {addr.user_id ? addr.user_id.slice(0, 8) + '…' : '—'}
+                  <Link href={`/admin/users`} className="fs-12 text-primary fw-semibold text-decoration-none">
+                    {addr.user_email || (addr.user_id ? addr.user_id.slice(0, 8) + '…' : '—')}
                   </Link>
                 </div>,
                 <div key="an" className="d-flex align-items-center gap-1">
@@ -448,12 +487,12 @@ export default function AdminCryptoPage() {
       >
         <form onSubmit={handleAllocateSubmit}>
           <div className="mb-3">
-            <label className="form-label fs-13 fw-semibold text-dark">Target User ID (UUID)</label>
+            <label className="form-label fs-13 fw-semibold text-dark">Customer Email</label>
             <input
               required
               type="text"
-              className="form-control form-control-sm font-monospace"
-              placeholder="e.g. 550e8400-e29b-41d4-a716-446655440000"
+              className="form-control form-control-sm"
+              placeholder="e.g. customer@example.com"
               value={targetUserId}
               onChange={(e) => setTargetUserId(e.target.value)}
             />

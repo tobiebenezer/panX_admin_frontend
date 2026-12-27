@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { api, listOf } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
@@ -241,7 +241,9 @@ export default function AdminAuditLogsPage() {
   const { toast } = useToast();
 
   const [activeTab, setActiveTab] = useState<'all' | 'staff' | 'system' | 'pii'>('all');
-  const [logs, setLogs] = useState<SystemActivityLog[]>(DEFAULT_ACTIVITY_LOGS);
+  const allowMockInit = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+  const [logs, setLogs] = useState<SystemActivityLog[]>(allowMockInit ? DEFAULT_ACTIVITY_LOGS : []);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [piiLogs, setPiiLogs] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
@@ -251,18 +253,38 @@ export default function AdminAuditLogsPage() {
   const [loading, setLoading] = useState(false);
   const [selectedLog, setSelectedLog] = useState<SystemActivityLog | null>(null);
 
+  const requestRef = useRef(0);
   const loadLogs = useCallback(() => {
+    const current = ++requestRef.current;
     setLoading(true);
+    setLoadError(null);
     const params = new URLSearchParams();
     if (searchQuery.trim()) params.set('q', searchQuery.trim());
-    if (categoryFilter) params.set('category', categoryFilter);
-    if (startDate) params.set('start_date', startDate);
-    if (endDate) params.set('end_date', endDate);
+    if (startDate) params.set('from', `${startDate}T00:00:00Z`);
+    if (endDate) params.set('to', `${endDate}T23:59:59Z`);
 
     api
       .get(`/admin/audit-logs?${params.toString()}`)
       .then((res: any) => {
-        const items = listOf(res, 'items', 'logs');
+        if (current !== requestRef.current) return;
+        const rawItems = listOf(res, 'items', 'logs');
+        const items: SystemActivityLog[] = rawItems.map((r: any) => ({
+          id: String(r.id || ''),
+          action_type: String(r.action_type || 'event'),
+          category: r.category,
+          entity_type: String(r.entity_type || 'resource'),
+          entity_id: r.entity_id || undefined,
+          actor_name: String(r.actor_name || r.actor_email || r.actor_id || r.actor_type || 'system'),
+          actor_role: r.actor_role || r.actor_type,
+          actor_type: r.actor_type,
+          ip_address: String(r.ip_address || '—'),
+          created_at: r.created_at || r.occurred_at || new Date().toISOString(),
+          description:
+            r.description ||
+            `${r.action_type || 'event'} on ${r.entity_type || 'resource'}${r.entity_id ? ` (${r.entity_id})` : ''}`,
+          status: r.status || 'success',
+          payload: r.payload || r.metadata || r.after_state || r.before_state || {},
+        }));
         if (items.length > 0) {
           setLogs(items);
         } else {
@@ -271,16 +293,21 @@ export default function AdminAuditLogsPage() {
         }
       })
       .catch((err: any) => {
+        if (current !== requestRef.current) return;
         const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
         if (allowMock) {
           setLogs(DEFAULT_ACTIVITY_LOGS);
         } else {
+          const msg = err?.payload?.error || err?.message || 'Could not load audit logs';
           setLogs([]);
-          toast('error', err?.payload?.error || err?.message || 'Could not load audit logs');
+          setLoadError(msg);
+          toast('error', msg);
         }
       })
-      .finally(() => setLoading(false));
-  }, [searchQuery, categoryFilter, startDate, endDate, toast]);
+      .finally(() => {
+        if (current === requestRef.current) setLoading(false);
+      });
+  }, [searchQuery, startDate, endDate, toast]);
 
   const loadPiiLogs = useCallback(() => {
     try {
@@ -315,18 +342,24 @@ export default function AdminAuditLogsPage() {
   }, []);
 
   useEffect(() => {
-    loadLogs();
-    loadPiiLogs();
+    const timer = window.setTimeout(loadLogs, searchQuery.trim() ? 250 : 0);
+    return () => {
+      clearTimeout(timer);
+      requestRef.current++;
+    };
+  }, [loadLogs, searchQuery]);
 
+  useEffect(() => {
+    loadPiiLogs();
     const listener = () => loadPiiLogs();
     window.addEventListener('pae-audit-updated', listener);
     return () => window.removeEventListener('pae-audit-updated', listener);
-  }, [loadLogs, loadPiiLogs]);
+  }, [loadPiiLogs]);
 
   const filteredLogs = useMemo(() => {
     return logs.filter((l) => {
       // Tab filter
-      if (activeTab === 'staff' && l.actor_type !== 'staff') return false;
+      if (activeTab === 'staff' && l.actor_type !== 'staff' && (l.actor_type as string) !== 'admin') return false;
       if (activeTab === 'system' && (l.category !== 'security' && l.category !== 'treasury')) return false;
 
       // Category filter
@@ -427,6 +460,14 @@ export default function AdminAuditLogsPage() {
           </div>
         }
       />
+      {loadError && (
+        <div className="alert alert-danger d-flex align-items-center justify-content-between gap-2 mb-3 py-2 fs-13" role="alert">
+          <span>{loadError}</span>
+          <button type="button" className="btn btn-sm btn-outline-danger" onClick={loadLogs}>
+            Retry
+          </button>
+        </div>
+      )}
 
       <dl className="desk-summary">
         <div><dt>Recorded events</dt><dd>{logs.length + piiLogs.length}</dd></div>

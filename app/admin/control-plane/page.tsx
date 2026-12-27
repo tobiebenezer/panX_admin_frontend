@@ -25,7 +25,14 @@ const TAB_TITLES: Record<TabName, string> = {
   audit: 'Audit logs',
 };
 
-const CONFIG_TABLES = ['fee_schedules', 'corridor_rules', 'provider_routing'];
+const CONFIG_TABLES = [
+  'fee_schedules',
+  'price_sanity_bounds',
+  'transaction_limits',
+  'approval_thresholds',
+  'aml_rules',
+  'quote_risk_policies',
+];
 
 export default function ControlPlanePage() {
   const { toast } = useToast();

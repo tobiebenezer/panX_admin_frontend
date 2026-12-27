@@ -95,7 +95,7 @@ export default function AdminUsersPage() {
   const [activeProfileTab, setActiveProfileTab] = useState<'overview' | 'wallets' | 'holdings' | 'actions' | 'roles_permissions'>('overview');
 
   // Operation form states
-  const [tierForm, setTierForm] = useState({ tier: 'tier_2', reason: 'Verified via direct NIBSS BVN confirmation', refDoc: '' });
+  const [tierForm, setTierForm] = useState({ tier: 'basic', reason: 'Verified via direct NIBSS BVN confirmation', refDoc: '' });
   const [statusForm, setStatusForm] = useState({ status: 'active', reason: 'Account reviewed and verified by operations' });
   const [actionLoading, setActionLoading] = useState(false);
 
@@ -126,7 +126,7 @@ export default function AdminUsersPage() {
   }>({
     isOpen: false,
     action: 'assign',
-    role: 'operations',
+    role: 'ops',
     reason: '',
   });
 
@@ -160,7 +160,7 @@ export default function AdminUsersPage() {
   useEffect(() => {
     if (activeUser) {
       setTierForm({
-        tier: activeUser.account_tier || 'tier_1',
+        tier: activeUser.account_tier || 'basic',
         reason: 'Verified via direct NIBSS BVN confirmation',
         refDoc: activeUser.nin || '',
       });
@@ -179,9 +179,11 @@ export default function AdminUsersPage() {
 
   const request = useRef(0);
   const [loadingUsers, setLoadingUsers] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const loadUsers = useCallback(() => {
     const current = ++request.current;
     setLoadingUsers(true);
+    setLoadError(null);
     const params = new URLSearchParams();
     if (searchQuery.trim()) params.set('q', searchQuery.trim());
     if (statusFilter) params.set('status', statusFilter);
@@ -194,6 +196,7 @@ export default function AdminUsersPage() {
         const items = (res.items || []).map((u: any) => ({
           ...u,
           display_name: u.display_name || u.full_name || u.email || 'User',
+          roles: Array.isArray(u.roles) ? u.roles : [],
           is_business: u.is_business !== undefined ? u.is_business : u.user_type === 'business',
           wallets: u.wallets || [],
           holdings: u.holdings || [],
@@ -210,8 +213,10 @@ export default function AdminUsersPage() {
         if (allowMock) {
           setUsers(MOCK_SAMPLE_USERS);
         } else {
+          const msg = err?.payload?.error || err?.message || 'Could not load users directory';
           setUsers([]);
-          toast('error', err?.payload?.error || err?.message || 'Could not load users directory');
+          setLoadError(msg);
+          toast('error', msg);
         }
       }).finally(() => { if (current === request.current) setLoadingUsers(false); });
   }, [searchQuery, statusFilter, tierFilter, toast]);
@@ -378,17 +383,25 @@ export default function AdminUsersPage() {
   const handleSaveTier = async (e: FormEvent) => {
     e.preventDefault();
     if (!activeUser) return;
+    const reason = tierForm.reason.trim();
+    if (reason.length < 10) {
+      toast('error', 'Please provide an audit reason of at least 10 characters.');
+      return;
+    }
     setActionLoading(true);
     try {
-      await api.post(`/admin/users/${activeUser.id}/kyc-override`, {
-        tier: tierForm.tier,
-        reason: tierForm.reason,
-        document_ref: tierForm.refDoc,
+      const res: any = await api.post(`/admin/users/${encodeURIComponent(activeUser.id)}/kyc-override`, {
+        account_tier: tierForm.tier,
+        reason,
       });
-      const updated = { ...activeUser, account_tier: tierForm.tier };
-      setActiveUser(updated);
-      setUsers((prev) => prev.map((u) => (u.id === activeUser.id ? updated : u)));
-      toast('success', `Verification tier updated to ${tierForm.tier.toUpperCase().replace('_', ' ')}`);
+      if (res?.id && res?.status && res.status !== 'approved') {
+        toast('success', `KYC tier override submitted for maker-checker approval (Ref ${res.id}).`);
+      } else {
+        const updated = { ...activeUser, account_tier: tierForm.tier };
+        setActiveUser(updated);
+        setUsers((prev) => prev.map((u) => (u.id === activeUser.id ? updated : u)));
+        toast('success', `Verification tier updated to ${tierForm.tier.toUpperCase().replace('_', ' ')}`);
+      }
     } catch (err: any) {
       toast('error', err?.payload?.error || err?.message || 'Failed to update tier');
     } finally {
@@ -461,10 +474,22 @@ export default function AdminUsersPage() {
 
   const handleSendPasswordReset = async () => {
     if (!activeUser) return;
+    const pwd = window.prompt(
+      `Enter a temporary password (minimum 8 characters) for ${activeUser.display_name || activeUser.email}:`
+    );
+    if (pwd === null) return;
+    if (pwd.trim().length < 8) {
+      toast('error', 'Temporary password must be at least 8 characters.');
+      return;
+    }
     try {
-      await api.post(`/admin/users/${activeUser.id}/password-reset`, {});
-    } catch {}
-    toast('success', `Password reset instructions dispatched.`);
+      await api.post(`/admin/users/${encodeURIComponent(activeUser.id)}/password-reset`, {
+        new_password: pwd.trim(),
+      });
+      toast('success', 'Password reset successfully and active sessions revoked.');
+    } catch (err: any) {
+      toast('error', err?.payload?.error || err?.message || 'Failed to reset password');
+    }
   };
 
   const filteredUsers = users.filter((u) => {
@@ -553,7 +578,7 @@ export default function AdminUsersPage() {
                 <input
                   type="text"
                   className="form-control bg-light border-0"
-                  aria-label="Search customers" placeholder="Name, email, phone or ID"
+                  aria-label="Search customers" placeholder="Search by email, name, or phone"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
@@ -566,9 +591,9 @@ export default function AdminUsersPage() {
                 onChange={(e) => setTierFilter(e.target.value)}
               >
                 <option value="">All tiers</option>
-                <option value="tier_1">Tier 1 (Phone & Email)</option>
-                <option value="tier_2">Tier 2 (BVN / NIN Verified)</option>
-                <option value="tier_3">Tier 3 (Proof of Address & KYB)</option>
+                <option value="unverified">Unverified</option>
+                <option value="basic">Basic (KYC Tier 1)</option>
+                <option value="verified">Verified (Full KYC / KYB)</option>
               </select>
             </div>
             <div className="col-5 col-md-2">
@@ -590,6 +615,14 @@ export default function AdminUsersPage() {
           </div>
 
           {/* Table */}
+          {loadError && (
+            <div className="alert alert-danger d-flex align-items-center justify-content-between gap-2 mb-3 py-2 fs-13" role="alert">
+              <span>{loadError}</span>
+              <button type="button" className="btn btn-sm btn-outline-danger" onClick={loadUsers}>
+                Retry
+              </button>
+            </div>
+          )}
           <div className="table-responsive">
             <table className="table stack-table table-hover align-middle mb-0 fs-13">
               <thead className="table-light fs-12 text-muted">
@@ -653,7 +686,7 @@ export default function AdminUsersPage() {
 
                     <td data-label="Tier">
                       <span className="badge bg-light text-secondary border font-monospace fs-11">
-                        {(u.account_tier || 'tier_1').toUpperCase().replace('_', ' ')}
+                        {(u.account_tier || 'unverified').toUpperCase().replace('_', ' ')}
                       </span>
                     </td>
 
@@ -677,7 +710,7 @@ export default function AdminUsersPage() {
                             : 'bg-danger-subtle text-danger'
                         }`}
                       >
-                        {u.status.toUpperCase()}
+                        {(u.status || 'active').toUpperCase()}
                       </span>
                     </td>
 
@@ -1057,9 +1090,9 @@ export default function AdminUsersPage() {
                               value={tierForm.tier}
                               onChange={(e) => setTierForm({ ...tierForm, tier: e.target.value })}
                             >
-                              <option value="tier_1">Tier 1 — Basic (Email & Phone)</option>
-                              <option value="tier_2">Tier 2 — Standard (BVN / NIN Verified)</option>
-                              <option value="tier_3">Tier 3 — Enhanced / KYB (Address & CAC Verified)</option>
+                              <option value="unverified">Unverified</option>
+                              <option value="basic">Basic — Standard (KYC Tier 1)</option>
+                              <option value="verified">Verified — Enhanced / KYB</option>
                             </select>
                           </div>
                           <div className="mb-2">
@@ -1224,14 +1257,14 @@ export default function AdminUsersPage() {
                           <button
                             type="button"
                             className="btn btn-sm btn-primary"
-                            onClick={() => setRoleModal({ isOpen: true, action: 'assign', role: 'operations', reason: '' })}
+                            onClick={() => setRoleModal({ isOpen: true, action: 'assign', role: 'ops', reason: '' })}
                           >
                             Assign Role
                           </button>
                           <button
                             type="button"
                             className="btn btn-sm btn-outline-danger"
-                            onClick={() => setRoleModal({ isOpen: true, action: 'revoke', role: (userEffectivePerms?.roles?.[0] || 'operations'), reason: '' })}
+                            onClick={() => setRoleModal({ isOpen: true, action: 'revoke', role: (userEffectivePerms?.roles?.[0] || 'ops'), reason: '' })}
                           >
                             Revoke Role
                           </button>
@@ -1451,12 +1484,11 @@ export default function AdminUsersPage() {
               onChange={(e) => setRoleModal({ ...roleModal, role: e.target.value })}
             >
               {(availableRoles.length > 0 ? availableRoles : [
-                { name: 'operations' },
+                { name: 'ops' },
                 { name: 'compliance' },
-                { name: 'treasury' },
-                { name: 'engineering' },
-                { name: 'support' },
                 { name: 'superadmin' },
+                { name: 'business_admin' },
+                { name: 'customer' },
               ]).map((r: any) => (
                 <option key={r.name || r.code} value={r.name || r.code}>
                   {(r.name || r.code).toUpperCase().replace('_', ' ')}

@@ -37,6 +37,29 @@ export class ApiError extends Error {
 }
 
 let refreshing: Promise<string> | null = null;
+let redirectingToLogin = false;
+
+function handleSessionExpired(): void {
+  if (typeof window === 'undefined') return;
+  if (typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1') return;
+  const pathname = window.location.pathname || '';
+  if (
+    pathname.startsWith('/login') ||
+    pathname.startsWith('/signup') ||
+    pathname.startsWith('/two-factor') ||
+    pathname.startsWith('/forgot-password') ||
+    pathname.startsWith('/reset-password') ||
+    pathname.startsWith('/verify-email')
+  ) {
+    clearTokens();
+    return;
+  }
+  clearTokens();
+  if (redirectingToLogin) return;
+  redirectingToLogin = true;
+  const next = `${pathname}${window.location.search || ''}`;
+  window.location.replace(`/login?next=${encodeURIComponent(next)}&reason=session_expired`);
+}
 
 export function getApiBaseUrl(): string {
   if (typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_BASE_URL) {
@@ -1056,14 +1079,28 @@ export async function request<T = any>(path: string, options: RequestOptions = {
   const data = await res.json().catch(() => ({}));
   if (res.ok) return data as T;
 
-  if (res.status === 401 && !isRetry && !options.anonymous && getRefreshToken()) {
-    try {
-      await refreshTokens();
-      return request<T>(path, options, true);
-    } catch {
-      clearTokens();
-      throw new ApiError(401, data);
+  if (res.status === 401 && !options.anonymous) {
+    if (!isRetry && getRefreshToken()) {
+      try {
+        await refreshTokens();
+        return request<T>(path, options, true);
+      } catch {
+        handleSessionExpired();
+        throw new ApiError(401, data);
+      }
     }
+    handleSessionExpired();
+    throw new ApiError(401, data);
+  }
+
+  if (
+    res.status === 403 &&
+    !options.anonymous &&
+    typeof data?.error === 'string' &&
+    /superadmin session is too old/i.test(data.error)
+  ) {
+    handleSessionExpired();
+    throw new ApiError(403, data);
   }
 
   // If endpoint is 404 and mock mode is explicitly enabled, return dummy fallback

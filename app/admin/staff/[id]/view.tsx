@@ -377,7 +377,7 @@ export default function StaffDetailView({ staffId }: { staffId: string }) {
   // Role Management Modal
   const [roleModalOpen, setRoleModalOpen] = useState(false);
   const [roleAction, setRoleAction] = useState<'assign' | 'revoke'>('assign');
-  const [selectedRole, setSelectedRole] = useState('operations');
+  const [selectedRole, setSelectedRole] = useState('ops');
   const [roleReason, setRoleReason] = useState('');
   const [submittingRole, setSubmittingRole] = useState(false);
 
@@ -423,26 +423,43 @@ export default function StaffDetailView({ staffId }: { staffId: string }) {
 
   const loadData = useCallback(() => {
     setLoading(true);
+    const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
     api
-      .get(`/admin/staff/${encodeURIComponent(staffId)}`)
+      .get(`/admin/users/${encodeURIComponent(staffId)}`)
       .then((res: any) => {
-        const item = res.staff || res;
+        const item = res?.staff || res?.user || res;
         if (item && item.id) {
-          setStaff(item);
+          const roles = Array.isArray(item.roles) ? item.roles : [];
+          setStaff({
+            ...item,
+            full_name: item.full_name || item.email || 'Staff Member',
+            email: item.email || '',
+            roles,
+            department: item.department || roles[0] || 'Administration',
+            status: item.status || 'active',
+          });
           loadEffectivePerms(item.id);
-        } else {
+        } else if (allowMock) {
           const fallback = DEFAULT_STAFF_MAP[staffId.toLowerCase()] || DEFAULT_STAFF_MAP['stf-01'];
           setStaff(fallback);
           if (fallback?.id) loadEffectivePerms(fallback.id);
+        } else {
+          setStaff(null);
+          toast('error', 'Staff profile not found');
         }
       })
-      .catch(() => {
-        const fallback = DEFAULT_STAFF_MAP[staffId.toLowerCase()] || DEFAULT_STAFF_MAP['stf-01'];
-        setStaff(fallback);
-        if (fallback?.id) loadEffectivePerms(fallback.id);
+      .catch((err: any) => {
+        if (allowMock) {
+          const fallback = DEFAULT_STAFF_MAP[staffId.toLowerCase()] || DEFAULT_STAFF_MAP['stf-01'];
+          setStaff(fallback);
+          if (fallback?.id) loadEffectivePerms(fallback.id);
+        } else {
+          setStaff(null);
+          toast('error', err?.payload?.error || err?.message || 'Could not load staff profile');
+        }
       })
       .finally(() => setLoading(false));
-  }, [staffId, loadEffectivePerms]);
+  }, [staffId, loadEffectivePerms, toast]);
 
   useEffect(() => {
     loadData();
@@ -585,8 +602,7 @@ export default function StaffDetailView({ staffId }: { staffId: string }) {
     setSubmittingMfa(true);
 
     api
-      .post(`/admin/users/${encodeURIComponent(staff.id)}/mfa-reset`, {
-        method: mfaMethodSelection,
+      .post(`/admin/users/${encodeURIComponent(staff.id)}/mfa/disable`, {
         reason: mfaReason.trim(),
       })
       .then(() => {
@@ -666,10 +682,24 @@ export default function StaffDetailView({ staffId }: { staffId: string }) {
     }
   }
 
-  if (loading || !staff) {
+  if (loading) {
     return (
       <div className="container-fluid py-5 text-center">
         <div className="spinner-border text-success" role="status" />
+      </div>
+    );
+  }
+
+  if (!staff) {
+    return (
+      <div className="container-fluid py-5">
+        <div className="alert alert-danger d-flex align-items-center justify-content-between gap-2" role="alert">
+          <span>Could not load this staff profile.</span>
+          <div className="d-flex gap-2">
+            <button type="button" className="btn btn-sm btn-outline-danger" onClick={loadData}>Retry</button>
+            <Link href="/admin/staff" className="btn btn-sm btn-outline-secondary">Back to staff</Link>
+          </div>
+        </div>
       </div>
     );
   }
@@ -1125,11 +1155,11 @@ export default function StaffDetailView({ staffId }: { staffId: string }) {
                 value={selectedRole}
                 onChange={(e) => setSelectedRole(e.target.value)}
               >
-                <option value="operations">Operations Desk</option>
+                <option value="ops">Operations Desk</option>
                 <option value="compliance">Compliance &amp; MLRO</option>
-                <option value="treasury">Finance &amp; Treasury</option>
-                <option value="engineering">Engineering &amp; DevOps</option>
-                <option value="support">Customer Support</option>
+                <option value="superadmin">Superadmin</option>
+                <option value="business_admin">Business Admin</option>
+                <option value="customer">Customer</option>
               </select>
             </div>
 

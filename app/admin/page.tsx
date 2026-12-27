@@ -26,6 +26,7 @@ export default function AdminOpsDashboardPage() {
   const [filter, setFilter] = useState<typeof filters[number]>('All');
   const [loading, setLoading] = useState(true);
   const [partial, setPartial] = useState(false);
+  const [errorDetail, setErrorDetail] = useState<string | null>(null);
   const [notes, setNotes] = useState<Task | null>(null);
   const [metrics, setMetrics] = useState<Record<string, string | number>>({});
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -35,15 +36,21 @@ export default function AdminOpsDashboardPage() {
   useEffect(() => {
     let active = true;
     setLoading(true);
+    let firstError: string | null = null;
+    const captureErr = (err: any) => {
+      if (!firstError) firstError = err?.payload?.error || err?.message || null;
+      return null;
+    };
     Promise.all([
-      api.get('/admin/control-dashboard').catch(() => null),
-      api.get('/admin/approvals?status=pending&limit=50').catch(() => null),
-      api.get('/admin/transactions/stalled').catch(() => null),
+      api.get('/admin/control-dashboard').catch(captureErr),
+      api.get('/admin/approvals?status=pending&limit=50').catch(captureErr),
+      api.get('/admin/transactions/stalled').catch(captureErr),
     ]).then(([dashboard, requests, payments]) => {
       if (!active) return;
       const approvals = listOf(requests, 'items', 'approvals');
       const stalled = listOf(payments, 'transactions', 'items');
       setPartial(!dashboard || !requests || !payments);
+      setErrorDetail(firstError);
       setMetrics({
         ...dashboard,
         stalled_transactions: dashboard?.stalled_transactions ?? payments?.total ?? (payments ? stalled.length : '—'),
@@ -96,7 +103,7 @@ export default function AdminOpsDashboardPage() {
           <button className="btn btn-light btn-icon" aria-label="Refresh queue" title="Refresh" disabled={loading}
             onClick={() => refresh(n => n + 1)}><i className="ti ti-refresh" /></button>
         </div>
-        {partial && <p role="alert" className="text-danger">Some data is unavailable. Refresh to retry.</p>}
+        {partial && <p role="alert" className="text-danger">Some data is unavailable{errorDetail ? `: ${errorDetail}` : ''}. Refresh to retry.</p>}
         {!visible.length && <p role="status">{loading ? 'Loading…' : partial ? 'No results available.' : 'No pending tasks.'}</p>}
         {visible.slice(0, limit).map(task => (
           <article key={`${task.kind}-${task.id}`} className="queue-row">

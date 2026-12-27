@@ -270,11 +270,6 @@ export default function AdminPricingPage() {
       .patch(`/admin/market-controls/corridors/${encodeURIComponent(corridorId)}`, {
         is_active: nextState === 'active',
       })
-      .catch(() =>
-        api.post(`/admin/market-controls/corridors/${encodeURIComponent(corridorId)}/toggle`, {
-          is_active: nextState === 'active',
-        })
-      )
       .then(() => {
         setCorridors((prev) =>
           (prev || []).map((item) =>

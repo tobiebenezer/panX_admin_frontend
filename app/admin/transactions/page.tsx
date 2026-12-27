@@ -148,7 +148,7 @@ export default function AdminTransactionsPage() {
         <Card>
           <div className="desk-filters mb-3">
             <input type="search" className="form-control" aria-label="Search transactions"
-              placeholder="ID, quote, email or recipient" value={searchQuery}
+              placeholder="Search by customer email, recipient, or reference" value={searchQuery}
               onChange={e => { setOffset(0); setSearchQuery(e.target.value); }} />
             <label>Product (this page)
               <select className="form-select" value={productFilter}

@@ -131,11 +131,14 @@ const DEFAULT_STAFF: Record<string, StaffAssignment[]> = {
 export default function AdminRBACPage() {
   const { toast } = useToast();
 
-  const [roles, setRoles] = useState<RoleDefinition[]>(DEFAULT_ROLES);
-  const [selectedRoleCode, setSelectedRoleCode] = useState<string>('operations');
+  const allowMockInit = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+  const [roles, setRoles] = useState<RoleDefinition[]>(allowMockInit ? DEFAULT_ROLES : []);
+  const [permissionsCatalog, setPermissionsCatalog] = useState<PermissionItem[]>(allowMockInit ? PERMISSION_CATALOG : []);
+  const [selectedRoleCode, setSelectedRoleCode] = useState<string>('ops');
   const [rolePermissions, setRolePermissions] = useState<Record<string, Record<string, boolean>>>({});
-  const [staffMap, setStaffMap] = useState<Record<string, StaffAssignment[]>>(DEFAULT_STAFF);
+  const [staffMap, setStaffMap] = useState<Record<string, StaffAssignment[]>>(allowMockInit ? DEFAULT_STAFF : {});
   const [activeTab, setActiveTab] = useState<'matrix' | 'staff'>('matrix');
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Create Role Modal
   const [createRoleOpen, setCreateRoleOpen] = useState(false);
@@ -143,7 +146,7 @@ export default function AdminRBACPage() {
   const [newRoleName, setNewRoleName] = useState('');
   const [newRoleDept, setNewRoleDept] = useState('Operations');
   const [newRoleDesc, setNewRoleDesc] = useState('');
-  const [cloneFromRole, setCloneFromRole] = useState('operations');
+  const [cloneFromRole, setCloneFromRole] = useState('ops');
 
   // Clone Role Modal
   const [cloneRoleTarget, setCloneRoleTarget] = useState<RoleDefinition | null>(null);
@@ -155,7 +158,7 @@ export default function AdminRBACPage() {
   const [assignStaffName, setAssignStaffName] = useState('Zainab Ahmed');
   const [assignStaffEmail, setAssignStaffEmail] = useState('zainab.ahmed@apexfinance.internal');
 
-  // Initialize permission map
+  // Initialize permission map for mock mode
   const initPermissions = useCallback(() => {
     const initialMap: Record<string, Record<string, boolean>> = {};
     DEFAULT_ROLES.forEach((r) => {
@@ -168,22 +171,76 @@ export default function AdminRBACPage() {
     setRolePermissions(initialMap);
   }, []);
 
-  useEffect(() => {
-    initPermissions();
+  const loadRBAC = useCallback(() => {
+    const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+    setLoadError(null);
+    if (allowMock) {
+      initPermissions();
+    }
 
-    // Check backend, but gracefully fall back without showing 404
-    api
-      .get('/admin/rbac/roles')
-      .then((res: any) => {
-        const remoteRoles = listOf(res, 'roles', 'items');
+    Promise.all([
+      api.get('/admin/rbac/roles'),
+      api.get('/admin/rbac/permissions').catch(() => null),
+    ])
+      .then(([rolesRes, permsRes]) => {
+        const remoteRoles = listOf<any>(rolesRes, 'roles', 'items');
+        const remotePerms = listOf<any>(permsRes, 'permissions', 'items');
+
+        if (remotePerms.length > 0) {
+          setPermissionsCatalog(
+            remotePerms.map((p: any) => ({
+              code: String(p.code || ''),
+              name: String(p.label || p.name || p.code || ''),
+              category: String(p.group_name || p.category || 'General'),
+              description: String(p.description || ''),
+            }))
+          );
+        }
+
         if (remoteRoles.length > 0) {
-          setRoles(remoteRoles);
+          const normalized: RoleDefinition[] = remoteRoles.map((r: any) => ({
+            code: String(r.code || r.name || ''),
+            name: String(r.label || r.name || r.code || ''),
+            department: String(r.department || 'Platform'),
+            description: String(r.description || ''),
+            isSystem: r.isSystem ?? true,
+            staffCount: Number(r.staffCount ?? r.user_count ?? 0),
+          }));
+          setRoles(normalized);
+
+          const nextPerms: Record<string, Record<string, boolean>> = {};
+          remoteRoles.forEach((r: any) => {
+            const code = String(r.code || r.name || '');
+            nextPerms[code] = {};
+            const granted: string[] = Array.isArray(r.permissions) ? r.permissions : [];
+            granted.forEach((permCode) => {
+              nextPerms[code][permCode] = true;
+            });
+          });
+          setRolePermissions(nextPerms);
+
+          setSelectedRoleCode((prev) =>
+            normalized.some((r) => r.code === prev) ? prev : normalized[0].code
+          );
+        } else if (allowMock) {
+          setRoles(DEFAULT_ROLES);
         }
       })
-      .catch(() => {
-        // Fallback silently without throwing 404
+      .catch((err: any) => {
+        if (allowMock) {
+          setRoles(DEFAULT_ROLES);
+          setPermissionsCatalog(PERMISSION_CATALOG);
+        } else {
+          const msg = err?.payload?.error || err?.message || 'Could not load roles and permissions';
+          setLoadError(msg);
+          toast('error', msg);
+        }
       });
-  }, [initPermissions]);
+  }, [initPermissions, toast]);
+
+  useEffect(() => {
+    loadRBAC();
+  }, [loadRBAC]);
 
   const selectedRole = roles.find((r) => r.code === selectedRoleCode) || roles[0];
   const currentPerms = rolePermissions[selectedRoleCode] || {};
@@ -233,7 +290,7 @@ export default function AdminRBACPage() {
       return;
     }
 
-    const catPerms = PERMISSION_CATALOG.filter((p) => p.category === category);
+    const catPerms = permissionsCatalog.filter((p) => p.category === category);
     setRolePermissions((prev) => {
       const updated = { ...(prev[selectedRoleCode] || {}) };
       catPerms.forEach((p) => {
@@ -319,7 +376,7 @@ export default function AdminRBACPage() {
     }
 
     setRoles(roles.filter((r) => r.code !== roleCode));
-    setSelectedRoleCode('operations');
+    setSelectedRoleCode('ops');
     toast('success', `Custom role ${target.name} removed`);
   };
 
@@ -363,7 +420,7 @@ export default function AdminRBACPage() {
   };
 
   // Group permissions by category
-  const categories = Array.from(new Set(PERMISSION_CATALOG.map((p) => p.category)));
+  const categories = Array.from(new Set(permissionsCatalog.map((p) => p.category)));
   const currentStaffList = staffMap[selectedRoleCode] || [];
 
   return (
@@ -387,6 +444,16 @@ export default function AdminRBACPage() {
       />
 
       <div className="row g-3">
+        {loadError && (
+          <div className="col-12">
+            <div className="alert alert-danger d-flex align-items-center justify-content-between gap-2 mb-0 py-2 fs-13" role="alert">
+              <span>{loadError}</span>
+              <button type="button" className="btn btn-sm btn-outline-danger" onClick={loadRBAC}>
+                Retry
+              </button>
+            </div>
+          </div>
+        )}
         {/* Left Column: Roles Registry */}
         <div className="col-xl-4 col-md-5">
           <Card title="Roles Registry" className="shadow-sm border-0 h-100">
@@ -497,7 +564,7 @@ export default function AdminRBACPage() {
 
                 <div className="d-flex flex-column gap-4">
                   {categories.map((cat) => {
-                    const catPerms = PERMISSION_CATALOG.filter((p) => p.category === cat);
+                    const catPerms = permissionsCatalog.filter((p) => p.category === cat);
                     const grantedCount = catPerms.filter((p) => selectedRoleCode === 'superadmin' || currentPerms[p.code]).length;
 
                     return (

@@ -30,6 +30,7 @@ export default function AdminStaffPage() {
 
   const [staffList, setStaffList] = useState<StaffRecord[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Search and Filter State
   const [searchQuery, setSearchQuery] = useState('');
@@ -40,23 +41,34 @@ export default function AdminStaffPage() {
   // Role Edit Modal
   const [roleEditStaff, setRoleEditStaff] = useState<StaffRecord | null>(null);
   const [roleAction, setRoleAction] = useState<'assign' | 'revoke'>('assign');
-  const [selectedRole, setSelectedRole] = useState('operations');
+  const [selectedRole, setSelectedRole] = useState('ops');
   const [roleReason, setRoleReason] = useState('');
   const [submittingRole, setSubmittingRole] = useState(false);
 
   const loadStaff = useCallback(() => {
     setLoading(true);
+    setLoadError(null);
     api
       .get('/admin/staff')
       .then((res: any) => {
-        const items = listOf<StaffRecord>(res, 'staff', 'items');
+        const items = listOf<any>(res, 'staff', 'items').map((s: any) => ({
+          ...s,
+          full_name: s.full_name || s.email || 'Staff Member',
+          email: s.email || '',
+          department: s.department || '',
+          roles: Array.isArray(s.roles) ? s.roles : [],
+          status: s.status || 'active',
+        }));
         setStaffList(items);
       })
-      .catch(() => {
-        // Fallback silently
+      .catch((err: any) => {
+        const msg = err?.payload?.error || err?.message || 'Could not load staff directory';
+        setStaffList([]);
+        setLoadError(msg);
+        toast('error', msg);
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     loadStaff();
@@ -65,15 +77,15 @@ export default function AdminStaffPage() {
   const filteredStaff = useMemo(() => {
     return staffList.filter((s) => {
       if (departmentFilter && s.department !== departmentFilter) return false;
-      if (roleFilter && !s.roles.includes(roleFilter)) return false;
+      if (roleFilter && !(s.roles || []).includes(roleFilter)) return false;
       if (statusFilter && s.status !== statusFilter) return false;
 
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matches =
-          s.full_name.toLowerCase().includes(q) ||
-          s.email.toLowerCase().includes(q) ||
-          s.id.toLowerCase().includes(q) ||
+          (s.full_name || '').toLowerCase().includes(q) ||
+          (s.email || '').toLowerCase().includes(q) ||
+          (s.id || '').toLowerCase().includes(q) ||
           (s.title && s.title.toLowerCase().includes(q));
         if (!matches) return false;
       }
@@ -217,11 +229,10 @@ export default function AdminStaffPage() {
               >
                 <option value="">All Roles</option>
                 <option value="superadmin">Superadmin</option>
-                <option value="operations">Operations</option>
+                <option value="ops">Operations</option>
                 <option value="compliance">Compliance</option>
-                <option value="treasury">Treasury</option>
-                <option value="engineering">Engineering</option>
-                <option value="support">Customer Support</option>
+                <option value="business_admin">Business Admin</option>
+                <option value="customer">Customer</option>
               </select>
             </div>
 
@@ -258,6 +269,14 @@ export default function AdminStaffPage() {
 
         {/* Directory Table */}
         <div className="card-body p-0">
+          {loadError && (
+            <div className="alert alert-danger d-flex align-items-center justify-content-between gap-2 m-3 py-2 fs-13" role="alert">
+              <span>{loadError}</span>
+              <button type="button" className="btn btn-sm btn-outline-danger" onClick={loadStaff}>
+                Retry
+              </button>
+            </div>
+          )}
           <div className="table-responsive">
             <table className="table table-hover align-middle mb-0 fs-13">
               <thead className="table-light fs-12 text-muted border-bottom">
@@ -397,11 +416,11 @@ export default function AdminStaffPage() {
                 value={selectedRole}
                 onChange={(e) => setSelectedRole(e.target.value)}
               >
-                <option value="operations">Operations Desk</option>
+                <option value="ops">Operations Desk</option>
                 <option value="compliance">Compliance &amp; MLRO</option>
-                <option value="treasury">Finance &amp; Treasury</option>
-                <option value="engineering">Engineering &amp; DevOps</option>
-                <option value="support">Customer Support</option>
+                <option value="superadmin">Superadmin</option>
+                <option value="business_admin">Business Admin</option>
+                <option value="customer">Customer</option>
               </select>
             </div>
 

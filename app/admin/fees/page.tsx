@@ -45,25 +45,30 @@ export default function AdminFeesPage() {
 
   const loadFees = useCallback(() => {
     setLoading(true);
+    setError(null);
+    const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
     Promise.all([
-      api.get('/admin/pricing/schedules').catch(() => api.get('/admin/fees/schedules')).catch(() => null),
+      api.get('/admin/pricing/schedules').catch((err) => {
+        if (err?.status === 404) return api.get('/admin/fees/schedules');
+        throw err;
+      }),
       api.get('/admin/fees/change-log').catch(() => null),
     ])
       .then(([schedRes, auditRes]) => {
         const sList = listOf(schedRes, 'items', 'schedules');
         const aList = listOf(auditRes, 'changes', 'items');
-        const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
         setSchedules(sList.length > 0 ? sList : (allowMock ? DEFAULT_SCHEDULES : []));
         setAudits(aList.length > 0 ? aList : (allowMock ? DEFAULT_AUDITS : []));
         setError(null);
       })
       .catch((err) => {
-        const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
         if (allowMock) {
           setSchedules(DEFAULT_SCHEDULES);
           setAudits(DEFAULT_AUDITS);
           setError(null);
         } else {
+          setSchedules([]);
+          setAudits([]);
           setError(err);
           toast('error', err?.payload?.error || err?.message || 'Could not load fee schedules');
         }
@@ -129,11 +134,6 @@ export default function AdminFeesPage() {
       .patch(`/admin/pricing/schedules/${encodeURIComponent(s.id || s.schedule_id)}`, {
         is_active: nextState,
       })
-      .catch(() =>
-        api.post(`/admin/fees/schedules/${encodeURIComponent(s.id || s.schedule_id)}/status`, {
-          is_active: nextState,
-        })
-      )
       .then(() => {
         toast('success', `Fee schedule ${s.segment} ${nextState ? 'activated' : 'paused'}`);
         loadFees();
