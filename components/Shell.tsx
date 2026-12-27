@@ -52,16 +52,17 @@ function Brand({ home, compact }: { home: string; compact: boolean }) {
 }
 
 const workspaces = [
-  { href: '/admin', name: 'Backoffice', icon: 'briefcase', hint: 'Customers & operations' },
-  { href: '/admin/bills', name: 'Bill Payments', icon: 'receipt', hint: 'Payments & billers' },
-  { href: '/admin/investments', name: 'Investments', icon: 'chart-candle', hint: 'Portfolios & trading' },
-  { href: '/admin/observability', name: 'Dev Console', icon: 'terminal-2', hint: 'Systems & logs' },
-];
+  { key: 'backoffice', href: '/admin', name: 'Backoffice', icon: 'briefcase', hint: 'Customers & ops' },
+  { key: 'bills', href: '/admin/bills', name: 'Bill Payments', icon: 'receipt', hint: 'Payments & billers' },
+  { key: 'investments', href: '/admin/investments', name: 'Investments', icon: 'chart-candle', hint: 'Portfolios & trading' },
+  { key: 'dev', href: '/admin/observability', name: 'Dev Console', icon: 'terminal-2', hint: 'Systems & logs' },
+] as const;
 
 function WorkspacePicker({ home, compact, onSwitch }: {
   home: string; compact: boolean; onSwitch: () => void;
 }) {
-  const active = workspaces.find(item => item.href === home)!;
+  const router = useRouter();
+  const active = workspaces.find(item => item.href === home) ?? workspaces[0];
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -81,52 +82,134 @@ function WorkspacePicker({ home, compact, onSwitch }: {
     };
   }, []);
 
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && !trigger.current?.contains(target) && !panel.current?.contains(target)) {
+        panel.current?.hidePopover();
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [open]);
+
+  function openMenu() {
+    const menu = panel.current!;
+    const box = trigger.current!.getBoundingClientRect();
+    const menuWidth = compact ? 276 : Math.min(Math.max(Math.round(box.width), 256), window.innerWidth - 24);
+    const rawLeft = compact ? box.right + 12 : box.left;
+    const left = Math.max(12, Math.min(rawLeft, window.innerWidth - menuWidth - 12));
+    const top = compact ? Math.max(12, box.top) : box.bottom + 8;
+    menu.style.width = `${menuWidth}px`;
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+    menu.style.maxHeight = `calc(100dvh - ${top + 12}px)`;
+    menu.dataset.placement = compact ? 'side' : 'below';
+    menu.showPopover();
+    const current = menu.querySelector<HTMLElement>('[aria-current="page"]') ?? menu.querySelector<HTMLElement>('a');
+    current?.focus({ preventScroll: true });
+  }
+
   function toggle() {
     const menu = panel.current!;
     if (menu.matches(':popover-open')) return menu.hidePopover();
-    const box = trigger.current!.getBoundingClientRect();
-    const top = compact ? box.top : box.bottom + 6;
-    menu.style.left = `${compact ? box.right + 14 : box.left}px`;
-    menu.style.top = `${top}px`;
-    menu.style.maxHeight = `calc(100dvh - ${top + 10}px)`;
-    menu.showPopover();
-    menu.querySelector<HTMLElement>('[aria-current]')?.focus({ preventScroll: true });
+    openMenu();
   }
 
   return (
-    <nav className="workspace-picker" aria-label="Workspaces"
-      onBlur={event => {
-        if (!event.currentTarget.contains(event.relatedTarget)) panel.current?.hidePopover();
-      }}
+    <nav
+      className="workspace-picker"
+      aria-label="Workspaces"
       onKeyDown={event => {
-        if (event.key === 'Escape' && panel.current?.matches(':popover-open')) {
+        const menu = panel.current;
+        const isOpen = Boolean(menu?.matches(':popover-open'));
+        if (event.key === 'Escape' && isOpen) {
           event.stopPropagation();
-          panel.current.hidePopover();
+          menu?.hidePopover();
           trigger.current?.focus();
-        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-          event.preventDefault();
-          if (!panel.current?.matches(':popover-open')) return toggle();
-          const links = Array.from(panel.current.querySelectorAll('a'));
-          const index = links.indexOf(event.target as HTMLAnchorElement);
-          links[(index + (event.key === 'ArrowDown' ? 1 : -1) + links.length) % links.length].focus();
+          return;
         }
-      }}>
-      <button type="button" ref={trigger} onClick={toggle} className="workspace-trigger"
-        aria-expanded={open} aria-controls="workspace-options" aria-label={`Switch workspace: ${active.name}`}
-        title={compact ? `Switch workspace: ${active.name}` : undefined}>
-        <i className={`workspace-mark ti ti-${active.icon}`} aria-hidden="true" />
-        {!compact && <><span><small>Workspace</small>{active.name}</span>
-          <i className={`ti ti-chevron-${open ? 'up' : 'down'}`} aria-hidden="true" /></>}
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          if (!isOpen) return openMenu();
+          const links = Array.from(menu!.querySelectorAll<HTMLAnchorElement>('a'));
+          const index = links.indexOf(event.target as HTMLAnchorElement);
+          links[(index + (event.key === 'ArrowDown' ? 1 : -1) + links.length) % links.length]?.focus();
+          return;
+        }
+        if (isOpen && (event.key === 'Home' || event.key === 'End')) {
+          event.preventDefault();
+          const links = Array.from(menu!.querySelectorAll<HTMLAnchorElement>('a'));
+          links[event.key === 'Home' ? 0 : links.length - 1]?.focus();
+          return;
+        }
+        if (isOpen && !event.metaKey && !event.ctrlKey && !event.altKey) {
+          const digit = Number(event.key);
+          if (digit >= 1 && digit <= workspaces.length) {
+            event.preventDefault();
+            menu?.hidePopover();
+            onSwitch();
+            router.push(workspaces[digit - 1].href);
+          }
+        }
+      }}
+    >
+      <button
+        type="button"
+        ref={trigger}
+        onClick={toggle}
+        className="workspace-trigger"
+        data-workspace={active.key}
+        aria-expanded={open}
+        aria-haspopup="true"
+        aria-controls="workspace-options"
+        aria-label={`Switch workspace, current: ${active.name}`}
+        title={compact ? `Switch workspace: ${active.name}` : undefined}
+      >
+        <span className="workspace-mark" data-workspace={active.key} aria-hidden="true">
+          <i className={`ti ti-${active.icon}`} />
+        </span>
+        {!compact && (
+          <>
+            <span className="workspace-copy">
+              <span className="workspace-name">{active.name}</span>
+              <span className="workspace-hint">{active.hint}</span>
+            </span>
+            <i className="workspace-caret ti ti-selector" aria-hidden="true" />
+          </>
+        )}
       </button>
       <div id="workspace-options" popover="manual" className="workspace-options" ref={panel}>
-        {workspaces.map(item => (
-          <Link key={item.href} href={item.href} aria-current={item === active ? 'true' : undefined}
-            onClick={() => { panel.current?.hidePopover(); onSwitch(); }}>
-            <i className={`workspace-mark ti ti-${item.icon}`} aria-hidden="true" />
-            <span>{item.name}<small>{item.hint}</small></span>
-            {item === active && <i className="ti ti-check" aria-hidden="true" />}
-          </Link>
-        ))}
+        <div className="workspace-options-head">Switch workspace</div>
+        <div className="workspace-options-list">
+          {workspaces.map((item, idx) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="workspace-option"
+              data-workspace={item.key}
+              aria-current={item === active ? 'page' : undefined}
+              onClick={() => {
+                panel.current?.hidePopover();
+                onSwitch();
+              }}
+            >
+              <span className="workspace-mark" data-workspace={item.key} aria-hidden="true">
+                <i className={`ti ti-${item.icon}`} />
+              </span>
+              <span className="workspace-copy">
+                <span className="workspace-name">{item.name}</span>
+                <span className="workspace-hint">{item.hint}</span>
+              </span>
+              {item === active ? (
+                <i className="workspace-check ti ti-check" aria-hidden="true" />
+              ) : (
+                <span className="workspace-key" aria-hidden="true">{idx + 1}</span>
+              )}
+            </Link>
+          ))}
+        </div>
       </div>
     </nav>
   );

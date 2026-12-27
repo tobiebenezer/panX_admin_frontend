@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { fmtMoney, fmtNum } from '@/lib/format';
 import { Sparkline } from '@/components/charts';
 import { useToast } from '@/components/Toast';
@@ -235,20 +235,122 @@ export const SAMPLE_INSTRUMENTS: InstrumentQuote[] = [
   },
 ];
 
+type ChartInterval = '1D' | '1W' | '1M' | '1Y';
+type MarketFilter = 'ALL' | 'NGX' | 'US' | 'BONDS';
+
+const MACRO_INDICES = [
+  { label: 'NGX ASI', value: '98,410.22', change: '+1.42%', up: true },
+  { label: 'S&P 500', value: '5,815.03', change: '+0.35%', up: true },
+  { label: 'GSE Composite', value: '3,780.12', change: '-0.12%', up: false },
+  { label: 'US 10Y', value: '4.28%', change: '+2 bps', up: true },
+  { label: 'Brent Crude', value: '$78.40', change: '+0.80%', up: true },
+];
+
+const MARKET_OPTIONS: Array<{ value: MarketFilter; label: string }> = [
+  { value: 'ALL', label: 'All' },
+  { value: 'NGX', label: 'NGX' },
+  { value: 'US', label: 'US' },
+  { value: 'BONDS', label: 'Bonds' },
+];
+
+const MARKET_LABELS: Record<InstrumentQuote['market'], string> = {
+  NGX: 'NGX',
+  US: 'US',
+  BONDS: 'Bonds',
+};
+
+function fmtCompactMoney(value: number, currency: 'NGN' | 'USD'): string {
+  const prefix = currency === 'USD' ? '$' : 'NGN ';
+  if (value >= 1e12) return `${prefix}${(value / 1e12).toFixed(2)}T`;
+  if (value >= 1e9) return `${prefix}${(value / 1e9).toFixed(2)}B`;
+  if (value >= 1e6) return `${prefix}${(value / 1e6).toFixed(1)}M`;
+  return fmtMoney(value, currency);
+}
+
+function fmtAxisPrice(value: number, currency: 'NGN' | 'USD'): string {
+  const prefix = currency === 'USD' ? '$' : '₦';
+  if (value >= 1000) return `${prefix}${value.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+  return `${prefix}${value.toFixed(2)}`;
+}
+
+function rangePercent(value: number, low: number, high: number): number {
+  if (high <= low) return 50;
+  return Math.max(4, Math.min(96, ((value - low) / (high - low)) * 100));
+}
+
+function buildChartSeries(inst: InstrumentQuote, interval: ChartInterval): Array<{ label: string; price: number }> {
+  const seed = inst.ticker.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  const wave = (i: number, amp: number) => Math.sin((i + seed) * 0.9) * amp + Math.cos((i * 1.4 + seed) * 0.6) * amp * 0.4;
+
+  if (interval === '1D') {
+    const labels = [
+      '09:30', '10:00', '10:30', '11:00', '11:30', '12:00',
+      '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30',
+    ];
+    const src = inst.sparkline.length >= 2 ? inst.sparkline : [inst.dayLow, inst.lastPrice];
+    return labels.map((label, idx) => {
+      if (idx === labels.length - 1) return { label, price: inst.lastPrice };
+      const pos = (idx / (labels.length - 1)) * (src.length - 1);
+      const lo = Math.floor(pos);
+      const hi = Math.min(src.length - 1, lo + 1);
+      const frac = pos - lo;
+      const base = src[lo] + (src[hi] - src[lo]) * frac;
+      const clamped = Math.max(inst.dayLow, Math.min(inst.dayHigh, base));
+      return { label, price: Number(clamped.toFixed(2)) };
+    });
+  }
+
+  if (interval === '1W') {
+    const labels = ['Mon', 'Mon PM', 'Tue', 'Tue PM', 'Wed', 'Wed PM', 'Thu', 'Thu PM', 'Fri', 'Close'];
+    const span = Math.max(inst.lastPrice * 0.028, inst.dayHigh - inst.dayLow);
+    const start = inst.changePercent >= 0 ? inst.lastPrice - span * 0.48 : inst.lastPrice + span * 0.48;
+    return labels.map((label, idx) => {
+      if (idx === labels.length - 1) return { label, price: inst.lastPrice };
+      const t = idx / (labels.length - 1);
+      const price = start + (inst.lastPrice - start) * t + wave(idx, span * 0.16);
+      return { label, price: Number(Math.max(inst.yearLow, price).toFixed(2)) };
+    });
+  }
+
+  if (interval === '1M') {
+    const labels = ['Wk 1', 'D4', 'D7', 'Wk 2', 'D11', 'D14', 'Wk 3', 'D18', 'D21', 'Wk 4', 'D27', 'Today'];
+    const span = Math.max(inst.lastPrice * 0.075, (inst.yearHigh - inst.yearLow) * 0.25);
+    const start = inst.changePercent >= 0 ? inst.lastPrice - span * 0.45 : inst.lastPrice + span * 0.45;
+    return labels.map((label, idx) => {
+      if (idx === labels.length - 1) return { label, price: inst.lastPrice };
+      const t = idx / (labels.length - 1);
+      const price = start + (inst.lastPrice - start) * t + wave(idx + 3, span * 0.18);
+      return { label, price: Number(Math.max(inst.yearLow, Math.min(inst.yearHigh, price)).toFixed(2)) };
+    });
+  }
+
+  const labels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const span = Math.max(inst.lastPrice * 0.1, inst.yearHigh - inst.yearLow);
+  const start = inst.yearLow + span * (inst.changePercent >= 0 ? 0.18 : 0.72);
+  return labels.map((label, idx) => {
+    if (idx === labels.length - 1) return { label, price: inst.lastPrice };
+    const t = idx / (labels.length - 1);
+    const price = start + (inst.lastPrice - start) * t + wave(idx + 7, span * 0.14);
+    return { label, price: Number(Math.max(inst.yearLow, Math.min(inst.yearHigh, price)).toFixed(2)) };
+  });
+}
+
 export function TraderTerminal() {
   const { toast } = useToast();
   const [instruments, setInstruments] = useState<InstrumentQuote[]>(SAMPLE_INSTRUMENTS);
   const [selectedTicker, setSelectedTicker] = useState<string>('MTNN');
-  const [marketFilter, setMarketFilter] = useState<'ALL' | 'NGX' | 'US' | 'BONDS'>('ALL');
+  const [marketFilter, setMarketFilter] = useState<MarketFilter>('ALL');
   const [search, setSearch] = useState('');
-  const [chartInterval, setChartInterval] = useState<'1D' | '1W' | '1M' | '1Y'>('1D');
+  const [chartInterval, setChartInterval] = useState<ChartInterval>('1D');
+  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const [internalHaltModal, setInternalHaltModal] = useState<InstrumentQuote | null>(null);
-  const [workerMetric, setWorkerMetric] = useState<{ vwap: number; volatility: number; durationMs: number } | null>(null);
+  const [reason, setReason] = useState('');
+  const [workerMetric, setWorkerMetric] = useState<{ vwap: number; volatility: number } | null>(null);
 
   const activeInstrument = instruments.find((i) => i.ticker === selectedTicker) || instruments[0];
 
   useEffect(() => {
-    // Generate synthetic trade tick window for the active instrument
+    setHoverIndex(null);
     const syntheticTrades = [
       { price: activeInstrument.dayLow, volume: 150000, timestamp: Date.now() - 3600000 * 4 },
       { price: activeInstrument.lastPrice * 0.995, volume: 450000, timestamp: Date.now() - 3600000 * 3 },
@@ -264,27 +366,83 @@ export function TraderTerminal() {
       setWorkerMetric({
         vwap: res.data.vwap,
         volatility: res.data.volatility,
-        durationMs: res.durationMs,
       });
     });
   }, [activeInstrument.ticker, activeInstrument.lastPrice, activeInstrument.dayLow, activeInstrument.dayHigh]);
 
-  const [reason, setReason] = useState('');
-  const handleHaltClick = (instrument: InstrumentQuote) => {
-    setReason('');
-    setInternalHaltModal(instrument);
-  };
+  useEffect(() => {
+    setHoverIndex(null);
+  }, [chartInterval]);
 
-  const filteredInstruments = instruments.filter((i) => {
-    if (marketFilter !== 'ALL' && i.market !== marketFilter) return false;
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      return i.ticker.toLowerCase().includes(q) || i.name.toLowerCase().includes(q);
-    }
-    return true;
-  });
+  useEffect(() => {
+    if (!internalHaltModal) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setInternalHaltModal(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [internalHaltModal]);
 
-  // Simulated live Order Book Depth (5 levels bid / ask)
+  const filteredInstruments = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return instruments.filter((i) => {
+      if (marketFilter !== 'ALL' && i.market !== marketFilter) return false;
+      if (q) {
+        return i.ticker.toLowerCase().includes(q) || i.name.toLowerCase().includes(q);
+      }
+      return true;
+    });
+  }, [instruments, marketFilter, search]);
+
+  const series = useMemo(() => buildChartSeries(activeInstrument, chartInterval), [activeInstrument, chartInterval]);
+
+  const periodFirst = series[0]?.price ?? activeInstrument.lastPrice;
+  const periodLast = series[series.length - 1]?.price ?? activeInstrument.lastPrice;
+  const periodPositive = periodLast >= periodFirst;
+  const strokeColor = periodPositive ? 'var(--gain)' : 'var(--loss)';
+  const gradId = `terminal-area-${activeInstrument.ticker.replace(/[^a-zA-Z0-9]/g, '')}-${chartInterval}`;
+
+  const readoutIndex = hoverIndex !== null ? hoverIndex : series.length - 1;
+  const readoutPoint = series[readoutIndex] ?? series[series.length - 1];
+  const readoutDelta = readoutPoint.price - periodFirst;
+  const readoutPct = periodFirst > 0 ? (readoutDelta / periodFirst) * 100 : 0;
+
+  // SVG chart geometry
+  const W = 720;
+  const H = 220;
+  const padL = 8;
+  const padR = 64;
+  const padT = 16;
+  const padB = 14;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  const prices = series.map((p) => p.price);
+  const rawMin = Math.min(...prices);
+  const rawMax = Math.max(...prices);
+  const padding = Math.max((rawMax - rawMin) * 0.16, rawMax * 0.004, 0.05);
+  const minVal = rawMin - padding;
+  const maxVal = rawMax + padding;
+  const valSpan = maxVal - minVal || 1;
+
+  const coords = series.map((pt, i) => ({
+    x: padL + (i / Math.max(1, series.length - 1)) * plotW,
+    y: padT + (1 - (pt.price - minVal) / valSpan) * plotH,
+    ...pt,
+  }));
+
+  const linePath = coords.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+  const areaPath = `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${(H - padB).toFixed(1)} L ${coords[0].x.toFixed(1)} ${(H - padB).toFixed(1)} Z`;
+  const activeCoord = coords[readoutIndex] ?? coords[coords.length - 1];
+  const gridLevels = [0, 0.33, 0.67, 1].map((f) => ({
+    y: padT + f * plotH,
+    value: maxVal - f * valSpan,
+  }));
+  const xTickIndices = [0, Math.floor((series.length - 1) / 3), Math.floor(((series.length - 1) * 2) / 3), series.length - 1];
+
+  const spreadBps = ((activeInstrument.ask - activeInstrument.bid) / activeInstrument.lastPrice) * 10000;
+
+  // Simulated 5-level Order Book Depth
   const orderBookBids = [
     { price: activeInstrument.bid, size: activeInstrument.bidSize, total: activeInstrument.bidSize },
     { price: Number((activeInstrument.bid * 0.998).toFixed(2)), size: Math.round(activeInstrument.bidSize * 0.85), total: Math.round(activeInstrument.bidSize * 1.85) },
@@ -292,7 +450,6 @@ export function TraderTerminal() {
     { price: Number((activeInstrument.bid * 0.992).toFixed(2)), size: Math.round(activeInstrument.bidSize * 0.7), total: Math.round(activeInstrument.bidSize * 3.95) },
     { price: Number((activeInstrument.bid * 0.988).toFixed(2)), size: Math.round(activeInstrument.bidSize * 2.1), total: Math.round(activeInstrument.bidSize * 6.05) },
   ];
-
   const orderBookAsks = [
     { price: activeInstrument.ask, size: activeInstrument.askSize, total: activeInstrument.askSize },
     { price: Number((activeInstrument.ask * 1.002).toFixed(2)), size: Math.round(activeInstrument.askSize * 0.9), total: Math.round(activeInstrument.askSize * 1.9) },
@@ -300,462 +457,511 @@ export function TraderTerminal() {
     { price: Number((activeInstrument.ask * 1.008).toFixed(2)), size: Math.round(activeInstrument.askSize * 0.8), total: Math.round(activeInstrument.askSize * 4.3) },
     { price: Number((activeInstrument.ask * 1.012).toFixed(2)), size: Math.round(activeInstrument.askSize * 2.4), total: Math.round(activeInstrument.askSize * 6.7) },
   ];
-
   const maxDepth = Math.max(orderBookBids[4].total, orderBookAsks[4].total);
 
+  function handleChartPointer(e: React.MouseEvent<SVGSVGElement>) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relX = ((e.clientX - rect.left) / rect.width) * W;
+    const clamped = Math.max(padL, Math.min(W - padR, relX));
+    const idx = Math.round(((clamped - padL) / plotW) * (series.length - 1));
+    setHoverIndex(Math.max(0, Math.min(series.length - 1, idx)));
+  }
+
+  function handleHaltClick(instrument: InstrumentQuote) {
+    setReason('');
+    setInternalHaltModal(instrument);
+  }
+
   return (
-    <div className="d-flex flex-column gap-3">
-      {/* Real-time Indices Ticker Tape */}
-      <div className="bg-dark text-white rounded-3 p-2 px-3 d-flex align-items-center justify-content-between flex-wrap gap-3 fs-12 shadow-sm font-monospace">
-        <div className="d-flex align-items-center gap-4 flex-wrap">
-          <span className="text-secondary fw-semibold text-uppercase tracking-wider">
-            <i className="ti ti-broadcast text-success me-1" /> Multi-Exchange Tape
-          </span>
-          <div className="d-flex align-items-center gap-2">
-            <span className="text-muted">NGX ASI:</span>
-            <span className="text-white fw-bold">98,410.22</span>
-            <span className="text-success"><i className="ti ti-arrow-up-right" /> +1.42%</span>
-          </div>
-          <div className="d-flex align-items-center gap-2">
-            <span className="text-muted">S&amp;P 500:</span>
-            <span className="text-white fw-bold">5,815.03</span>
-            <span className="text-success"><i className="ti ti-arrow-up-right" /> +0.35%</span>
-          </div>
-          <div className="d-flex align-items-center gap-2">
-            <span className="text-muted">GSE Composite:</span>
-            <span className="text-white fw-bold">3,780.12</span>
-            <span className="text-danger"><i className="ti ti-arrow-down-right" /> -0.12%</span>
-          </div>
-          <div className="d-flex align-items-center gap-2">
-            <span className="text-muted">US 10Y Yield:</span>
-            <span className="text-white fw-bold">4.28%</span>
-            <span className="text-muted">+2 bps</span>
-          </div>
-          <div className="d-flex align-items-center gap-2">
-            <span className="text-muted">Brent Crude:</span>
-            <span className="text-white fw-bold">$78.40/bbl</span>
-            <span className="text-success">+0.8%</span>
-          </div>
+    <div className="terminal-root">
+      {/* Macro indices strip */}
+      <div className="terminal-tape" aria-label="Market indices">
+        <div className="terminal-tape-items">
+          {MACRO_INDICES.map((idx) => (
+            <div key={idx.label} className="terminal-tape-item">
+              <span className="terminal-tape-label">{idx.label}</span>
+              <span className="terminal-tape-value">{idx.value}</span>
+              <span className={idx.up ? 'terminal-tape-up' : 'terminal-tape-down'}>{idx.change}</span>
+            </div>
+          ))}
         </div>
-        <div className="d-flex align-items-center gap-2">
-          <span className="badge rounded-pill bg-success-subtle text-success fs-10 px-2 py-1">
-            <i className="ti ti-check" /> STP Venues Live
-          </span>
+        <div className="terminal-tape-status">
+          <i className="ti ti-circle-check" aria-hidden="true" />
+          <span>STP venues connected</span>
         </div>
       </div>
 
-      {/* Main Terminal Workspace Layout: Left Watchlist, Right Deep Monitor */}
-      <div className="row g-3">
-        {/* Left Column: Instruments Watchlist */}
-        <div className="col-12 col-xl-4">
-          <div className="card border-0 shadow-sm rounded-3 h-100">
-            <div className="card-header bg-white border-bottom p-3">
-              <div className="d-flex align-items-center justify-content-between mb-2">
-                <h6 className="fw-bold text-dark m-0 fs-14">
-                  <i className="ti ti-chart-line text-success me-1" /> Instruments Watchlist
-                </h6>
-                <span className="badge bg-light text-secondary border font-monospace fs-11">
-                  {filteredInstruments.length} Listed
-                </span>
+      {/* Main workspace split */}
+      <div className="terminal-grid">
+        {/* Watchlist */}
+        <section className="terminal-watchlist" aria-label="Instruments watchlist">
+          <div className="terminal-watch-head">
+            <div className="terminal-watch-title">
+              <h2>Instruments</h2>
+              <span className="terminal-watch-count">{filteredInstruments.length}</span>
+            </div>
+
+            <div className="terminal-search">
+              <i className="ti ti-search" aria-hidden="true" />
+              <input
+                type="text"
+                aria-label="Filter instruments by symbol or company"
+                placeholder="Filter by symbol or company..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              {search && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  className="terminal-search-clear"
+                  onClick={() => setSearch('')}
+                >
+                  <i className="ti ti-x" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+
+            <div className="work-filter terminal-market-filter" role="group" aria-label="Filter by market">
+              {MARKET_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={marketFilter === opt.value}
+                  onClick={() => setMarketFilter(opt.value)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div
+            className="terminal-list"
+            role="listbox"
+            aria-label="Listed instruments"
+            onKeyDown={(e) => {
+              if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+              e.preventDefault();
+              const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="option"]'));
+              const cur = buttons.indexOf(document.activeElement as HTMLButtonElement);
+              if (buttons.length === 0) return;
+              const next = (cur + (e.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+              buttons[next].focus();
+            }}
+          >
+            {filteredInstruments.length === 0 ? (
+              <div className="terminal-empty">
+                <p>No instruments match your filter.</p>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-primary"
+                  onClick={() => {
+                    setSearch('');
+                    setMarketFilter('ALL');
+                  }}
+                >
+                  Clear filters
+                </button>
               </div>
-              <div className="input-group input-group-sm mb-2">
-                <span className="input-group-text bg-light border-0">
-                  <i className="ti ti-search text-muted" />
-                </span>
-                <input
-                  type="text"
-                  className="form-control border-0 bg-light fs-12"
-                  placeholder="Filter by symbol or company..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </div>
-              <div className="btn-group btn-group-sm w-100">
-                {(['ALL', 'NGX', 'US', 'BONDS'] as const).map((m) => (
+            ) : (
+              filteredInstruments.map((inst) => {
+                const isSelected = inst.ticker === activeInstrument.ticker;
+                const isPositive = inst.changePercent >= 0;
+                return (
                   <button
-                    key={m}
+                    key={inst.ticker}
                     type="button"
-                    className={`btn btn-sm ${marketFilter === m ? 'btn-success text-white' : 'btn-outline-light text-dark border'}`}
-                    style={marketFilter === m ? { backgroundColor: '#16B364', borderColor: '#16B364' } : undefined}
-                    onClick={() => setMarketFilter(m)}
+                    role="option"
+                    aria-selected={isSelected}
+                    className={`terminal-row ${isSelected ? 'is-selected' : ''}`}
+                    onClick={() => setSelectedTicker(inst.ticker)}
                   >
-                    {m}
+                    <div className="terminal-row-main">
+                      <div className="terminal-row-top">
+                        <span className="terminal-ticker">{inst.ticker}</span>
+                        <span className="terminal-market">{MARKET_LABELS[inst.market]}</span>
+                        {inst.tradingStatus !== 'ACTIVE' && (
+                          <span className="terminal-status-pill is-halted">Halted</span>
+                        )}
+                      </div>
+                      <div className="terminal-name">{inst.name}</div>
+                    </div>
+
+                    <div className="terminal-row-quote">
+                      <span className="terminal-row-price">{fmtMoney(inst.lastPrice, inst.currency)}</span>
+                      <span className={`terminal-row-delta ${isPositive ? 'is-gain' : 'is-loss'}`}>
+                        {isPositive ? '+' : ''}{inst.changePercent.toFixed(2)}%
+                      </span>
+                    </div>
+
+                    <div className="terminal-row-spark" aria-hidden="true">
+                      <Sparkline
+                        data={inst.sparkline}
+                        color={isPositive ? '#007453' : '#c93048'}
+                        height={28}
+                        width={56}
+                      />
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </section>
+
+        {/* Instrument detail workspace */}
+        <section className="terminal-detail" aria-label={`${activeInstrument.ticker} details`}>
+          <header className="terminal-head">
+            <div>
+              <div className="terminal-head-title">
+                <h2>{activeInstrument.ticker}</h2>
+                <span className={`terminal-status-pill ${activeInstrument.tradingStatus === 'ACTIVE' ? 'is-active' : 'is-halted'}`}>
+                  {activeInstrument.tradingStatus === 'ACTIVE' ? 'Active' : 'Halted'}
+                </span>
+              </div>
+              <p className="terminal-head-sub">
+                {activeInstrument.name} · {activeInstrument.venue}
+              </p>
+            </div>
+            <button
+              type="button"
+              className={`btn ${activeInstrument.tradingStatus === 'ACTIVE' ? 'btn-outline-danger' : 'btn-primary'}`}
+              onClick={() => handleHaltClick(activeInstrument)}
+            >
+              <i className={`ti ${activeInstrument.tradingStatus === 'ACTIVE' ? 'ti-player-pause' : 'ti-player-play'} me-1`} aria-hidden="true" />
+              {activeInstrument.tradingStatus === 'ACTIVE' ? 'Halt trading' : 'Resume trading'}
+            </button>
+          </header>
+
+          {/* Unified metric strip */}
+          <dl className="terminal-kpis">
+            <div>
+              <dt>Last price</dt>
+              <dd>
+                <strong>{fmtMoney(activeInstrument.lastPrice, activeInstrument.currency)}</strong>
+                <span className={activeInstrument.changePercent >= 0 ? 'is-gain' : 'is-loss'}>
+                  {activeInstrument.changePercent >= 0 ? '+' : ''}
+                  {activeInstrument.change24h.toFixed(2)} ({activeInstrument.changePercent >= 0 ? '+' : ''}
+                  {activeInstrument.changePercent.toFixed(2)}%)
+                </span>
+              </dd>
+            </div>
+
+            <div>
+              <dt>Bid / Ask</dt>
+              <dd>
+                <strong className="terminal-kpi-pair">
+                  {fmtMoney(activeInstrument.bid, activeInstrument.currency)} / {fmtMoney(activeInstrument.ask, activeInstrument.currency)}
+                </strong>
+                <span>{spreadBps.toFixed(1)} bps spread</span>
+              </dd>
+            </div>
+
+            <div>
+              <dt>Day range</dt>
+              <dd>
+                <strong className="terminal-kpi-pair">
+                  {fmtMoney(activeInstrument.dayLow, activeInstrument.currency)} – {fmtMoney(activeInstrument.dayHigh, activeInstrument.currency)}
+                </strong>
+                <div className="terminal-range-track" aria-hidden="true">
+                  <i style={{ left: `${rangePercent(activeInstrument.lastPrice, activeInstrument.dayLow, activeInstrument.dayHigh)}%` }} />
+                </div>
+                <span>
+                  VWAP {fmtMoney(workerMetric ? workerMetric.vwap : activeInstrument.vwap, activeInstrument.currency)}
+                  {workerMetric ? ` · ${workerMetric.volatility}% vol` : ''}
+                </span>
+              </dd>
+            </div>
+
+            <div>
+              <dt>Volume &amp; market cap</dt>
+              <dd>
+                <strong className="terminal-kpi-pair">{fmtNum(activeInstrument.volume24h)} units</strong>
+                <span>Cap: {fmtCompactMoney(activeInstrument.marketCap, activeInstrument.currency)}</span>
+              </dd>
+            </div>
+          </dl>
+
+          {/* Interactive SVG price chart */}
+          <div className="terminal-chart-block">
+            <div className="terminal-chart-head">
+              <div>
+                <h3>Price feed</h3>
+                <div className="terminal-chart-readout">
+                  <span className="terminal-readout-price">
+                    {fmtMoney(readoutPoint.price, activeInstrument.currency)}
+                  </span>
+                  <span className={readoutDelta >= 0 ? 'is-gain' : 'is-loss'}>
+                    {readoutDelta >= 0 ? '+' : ''}
+                    {readoutDelta.toFixed(2)} ({readoutPct >= 0 ? '+' : ''}
+                    {readoutPct.toFixed(2)}%)
+                  </span>
+                  <span className="terminal-readout-time">{readoutPoint.label}</span>
+                </div>
+              </div>
+
+              <div className="work-filter" role="group" aria-label="Chart timeframe">
+                {(['1D', '1W', '1M', '1Y'] as const).map((iv) => (
+                  <button
+                    key={iv}
+                    type="button"
+                    aria-pressed={chartInterval === iv}
+                    onClick={() => setChartInterval(iv)}
+                  >
+                    {iv}
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="card-body p-0 overflow-auto" style={{ maxHeight: 600 }}>
-              <div className="list-group list-group-flush">
-                {filteredInstruments.map((inst) => {
-                  const isSelected = inst.ticker === activeInstrument.ticker;
-                  const isPositive = inst.changePercent >= 0;
-                  return (
-                    <button
-                      key={inst.ticker}
-                      type="button"
-                      className={`list-group-item list-group-item-action p-3 border-bottom d-flex align-items-center justify-content-between ${
-                        isSelected ? 'bg-light border-start border-3 border-success' : ''
-                      }`}
-                      onClick={() => setSelectedTicker(inst.ticker)}
+            <div className="terminal-chart-surface">
+              <svg
+                viewBox={`0 0 ${W} ${H}`}
+                className="terminal-svg"
+                role="img"
+                aria-label={`${activeInstrument.ticker} ${chartInterval} price chart`}
+                onMouseMove={handleChartPointer}
+                onMouseLeave={() => setHoverIndex(null)}
+              >
+                <defs>
+                  <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={strokeColor} stopOpacity="0.2" />
+                    <stop offset="100%" stopColor={strokeColor} stopOpacity="0.0" />
+                  </linearGradient>
+                </defs>
+
+                {gridLevels.map((lvl, idx) => (
+                  <g key={idx}>
+                    <line
+                      x1={padL}
+                      y1={lvl.y}
+                      x2={W - padR}
+                      y2={lvl.y}
+                      stroke="var(--line)"
+                      strokeWidth="1"
+                    />
+                    <text
+                      x={W - padR + 8}
+                      y={lvl.y + 4}
+                      fill="var(--quiet)"
+                      fontSize="12"
+                      fontFamily="var(--bs-body-font-family)"
                     >
-                      <div>
-                        <div className="d-flex align-items-center gap-2">
-                          <span className="fw-bold text-dark fs-14 font-monospace">{inst.ticker}</span>
-                          <span className="badge rounded-pill bg-light text-secondary border fs-10">
-                            {inst.market}
-                          </span>
-                          {inst.tradingStatus !== 'ACTIVE' && (
-                            <span className="badge bg-danger text-white fs-10">HALTED</span>
-                          )}
-                        </div>
-                        <div className="text-muted fs-11 text-truncate" style={{ maxWidth: 160 }}>
-                          {inst.name}
-                        </div>
-                      </div>
+                      {fmtAxisPrice(lvl.value, activeInstrument.currency)}
+                    </text>
+                  </g>
+                ))}
 
-                      <div className="text-end">
-                        <div className="fw-bold text-dark font-monospace fs-13">
-                          {fmtMoney(inst.lastPrice, inst.currency)}
-                        </div>
-                        <div className={`fs-11 fw-semibold font-monospace ${isPositive ? 'text-success' : 'text-danger'}`}>
-                          {isPositive ? '+' : ''}{inst.changePercent.toFixed(2)}%
-                        </div>
-                      </div>
+                <path d={areaPath} fill={`url(#${gradId})`} />
+                <path
+                  d={linePath}
+                  fill="none"
+                  stroke={strokeColor}
+                  strokeWidth="2.5"
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                />
 
-                      <div className="d-none d-sm-block ms-2">
-                        <Sparkline
-                          data={inst.sparkline}
-                          color={isPositive ? '#16B364' : '#F04438'}
-                          height={28}
-                          width={60}
-                        />
-                      </div>
-                    </button>
-                  );
-                })}
+                {hoverIndex !== null && (
+                  <line
+                    x1={activeCoord.x}
+                    y1={padT}
+                    x2={activeCoord.x}
+                    y2={H - padB}
+                    stroke="var(--quiet)"
+                    strokeWidth="1"
+                    strokeDasharray="4 4"
+                  />
+                )}
+
+                <circle cx={activeCoord.x} cy={activeCoord.y} r="9" fill={strokeColor} fillOpacity="0.2" />
+                <circle cx={activeCoord.x} cy={activeCoord.y} r="4.5" fill={strokeColor} />
+              </svg>
+
+              <div className="terminal-chart-axis">
+                {xTickIndices.map((idx) => (
+                  <span key={`${chartInterval}-${idx}`}>{series[idx]?.label}</span>
+                ))}
               </div>
             </div>
           </div>
-        </div>
 
-        {/* Right Column: Deep Instrument Workspace */}
-        <div className="col-12 col-xl-8">
-          <div className="card border-0 shadow-sm rounded-3 mb-3">
-            <div className="card-header bg-white border-bottom p-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
-              <div>
-                <div className="d-flex align-items-center gap-2">
-                  <h5 className="fw-bold text-dark m-0 fs-18 font-monospace">{activeInstrument.ticker}</h5>
-                  <span className="badge rounded-pill bg-success-subtle text-success fs-11 px-2 py-1">
-                    {activeInstrument.venue}
-                  </span>
-                  <span className={`badge rounded-pill ${activeInstrument.tradingStatus === 'ACTIVE' ? 'bg-light text-success border border-success' : 'bg-danger text-white'} fs-11`}>
-                    {activeInstrument.tradingStatus}
-                  </span>
-                </div>
-                <div className="text-muted fs-12 mt-1">{activeInstrument.name}</div>
+          {/* Lower split: order book & instrument details */}
+          <div className="terminal-lower">
+            <div className="terminal-book">
+              <div className="terminal-subhead">
+                <h3>Order book depth</h3>
+                <span>Spread {spreadBps.toFixed(1)} bps</span>
               </div>
 
-              <div className="d-flex align-items-center gap-2">
-                <button
-                  type="button"
-                  className={`btn btn-sm ${activeInstrument.tradingStatus === 'ACTIVE' ? 'btn-outline-danger' : 'btn-outline-success'} d-flex align-items-center gap-1`}
-                  onClick={() => handleHaltClick(activeInstrument)}
-                >
-                  <i className={activeInstrument.tradingStatus === 'ACTIVE' ? 'ti ti-player-pause' : 'ti ti-player-play'} />
-                  {activeInstrument.tradingStatus === 'ACTIVE' ? 'Halt trading' : 'Resume trading'}
-                </button>
-              </div>
-            </div>
-
-            <div className="card-body p-3">
-              {/* Top Key Metrics Banner */}
-              <div className="row g-2 mb-3 font-monospace">
-                <div className="col-6 col-md-3">
-                  <div className="p-2 rounded bg-light bg-opacity-50 border">
-                    <span className="text-muted fs-11 d-block">LAST TRADED PRICE</span>
-                    <span className="fw-bold fs-18 text-dark">
-                      {fmtMoney(activeInstrument.lastPrice, activeInstrument.currency)}
-                    </span>
-                    <span className={`fs-11 fw-semibold ms-2 ${activeInstrument.changePercent >= 0 ? 'text-success' : 'text-danger'}`}>
-                      {activeInstrument.changePercent >= 0 ? '+' : ''}{activeInstrument.changePercent}%
-                    </span>
+              <div className="terminal-book-cols">
+                <div>
+                  <div className="terminal-book-labels">
+                    <span>Bid qty</span>
+                    <span>Bid</span>
                   </div>
-                </div>
-
-                <div className="col-6 col-md-3">
-                  <div className="p-2 rounded bg-light bg-opacity-50 border">
-                    <span className="text-muted fs-11 d-block">BID / ASK SPREAD</span>
-                    <span className="fw-semibold fs-14 text-dark">
-                      {fmtMoney(activeInstrument.bid, activeInstrument.currency)} / {fmtMoney(activeInstrument.ask, activeInstrument.currency)}
-                    </span>
-                    <span className="text-muted fs-11 d-block">
-                      {((activeInstrument.ask - activeInstrument.bid) / activeInstrument.lastPrice * 10000).toFixed(1)} bps spread
-                    </span>
-                  </div>
-                </div>
-
-                <div className="col-6 col-md-3">
-                  <div className="p-2 rounded bg-light bg-opacity-50 border">
-                    <div className="d-flex align-items-center justify-content-between">
-                      <span className="text-muted fs-11 d-block">DAY RANGE</span>
-                      {workerMetric && (
-                        <span className="badge bg-success-subtle text-success fs-10 px-1 py-0">
-                          Worker {workerMetric.durationMs}ms
-                        </span>
-                      )}
+                  {orderBookBids.map((b, i) => (
+                    <div key={i} className="terminal-book-row is-bid">
+                      <span className="terminal-book-qty">{fmtNum(b.size)}</span>
+                      <span className="terminal-book-price is-gain">{fmtMoney(b.price, activeInstrument.currency)}</span>
+                      <i
+                        aria-hidden="true"
+                        style={{ width: `${(b.total / maxDepth) * 100}%` }}
+                      />
                     </div>
-                    <span className="fw-semibold fs-13 text-dark">
-                      {fmtMoney(activeInstrument.dayLow, activeInstrument.currency)} - {fmtMoney(activeInstrument.dayHigh, activeInstrument.currency)}
-                    </span>
-                    <span className="text-muted fs-11 d-block">
-                      VWAP: {fmtMoney(workerMetric ? workerMetric.vwap : activeInstrument.vwap, activeInstrument.currency)}
-                      {workerMetric && <span className="ms-1 text-secondary">({workerMetric.volatility}% vol)</span>}
-                    </span>
-                  </div>
+                  ))}
                 </div>
 
-                <div className="col-6 col-md-3">
-                  <div className="p-2 rounded bg-light bg-opacity-50 border">
-                    <span className="text-muted fs-11 d-block">24H VOLUME &amp; CAP</span>
-                    <span className="fw-semibold fs-13 text-dark">
-                      {fmtNum(activeInstrument.volume24h)} units
-                    </span>
-                    <span className="text-muted fs-11 d-block">Cap: ${(activeInstrument.marketCap / 1e9).toFixed(2)}B</span>
+                <div>
+                  <div className="terminal-book-labels">
+                    <span>Ask</span>
+                    <span>Ask qty</span>
                   </div>
-                </div>
-              </div>
-
-              {/* Chart Section Header with Intervals */}
-              <div className="d-flex align-items-center justify-content-between mb-2">
-                <span className="fs-12 fw-semibold text-secondary">
-                  <i className="ti ti-chart-area-line text-success me-1" /> Intraday Execution Price Feed
-                </span>
-                <div className="btn-group btn-group-sm">
-                  {(['1D', '1W', '1M', '1Y'] as const).map((iv) => (
-                    <button
-                      key={iv}
-                      type="button"
-                      className={`btn btn-sm ${chartInterval === iv ? 'btn-primary' : 'btn-light border'}`}
-                      style={chartInterval === iv ? { backgroundColor: '#16B364', borderColor: '#16B364' } : undefined}
-                      onClick={() => setChartInterval(iv)}
-                    >
-                      {iv}
-                    </button>
+                  {orderBookAsks.map((a, i) => (
+                    <div key={i} className="terminal-book-row is-ask">
+                      <span className="terminal-book-price is-loss">{fmtMoney(a.price, activeInstrument.currency)}</span>
+                      <span className="terminal-book-qty">{fmtNum(a.size)}</span>
+                      <i
+                        aria-hidden="true"
+                        style={{ width: `${(a.total / maxDepth) * 100}%` }}
+                      />
+                    </div>
                   ))}
                 </div>
               </div>
+            </div>
 
-              {/* High-Resolution SVG Canvas Area Chart */}
-              <div
-                className="rounded-3 border p-3 mb-3 bg-white"
-                style={{ height: 260, position: 'relative' }}
-              >
-                <svg width="100%" height="100%" viewBox="0 0 700 220" preserveAspectRatio="none">
-                  <defs>
-                    <linearGradient id="areaGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#16B364" stopOpacity="0.25" />
-                      <stop offset="100%" stopColor="#16B364" stopOpacity="0.0" />
-                    </linearGradient>
-                  </defs>
-                  {/* Grid Lines */}
-                  <line x1="0" y1="50" x2="700" y2="50" stroke="#F1F5F9" strokeWidth="1" />
-                  <line x1="0" y1="110" x2="700" y2="110" stroke="#F1F5F9" strokeWidth="1" />
-                  <line x1="0" y1="170" x2="700" y2="170" stroke="#F1F5F9" strokeWidth="1" />
-
-                  {/* Shaded Area */}
-                  <path
-                    d="M 20 180 Q 120 130 200 150 T 380 90 T 520 120 T 680 60 L 680 210 L 20 210 Z"
-                    fill="url(#areaGradient)"
-                  />
-                  {/* Price Polyline */}
-                  <path
-                    d="M 20 180 Q 120 130 200 150 T 380 90 T 520 120 T 680 60"
-                    fill="none"
-                    stroke="#16B364"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                  />
-                  {/* Active Price Pulse Point */}
-                  <circle cx="680" cy="60" r="5" fill="#16B364" />
-                  <circle cx="680" cy="60" r="10" fill="#16B364" fillOpacity="0.3" />
-                </svg>
-
-                <div className="d-flex justify-content-between text-muted fs-10 font-monospace pt-2 border-top">
-                  <span>09:30 AM (Open)</span>
-                  <span>11:30 AM</span>
-                  <span>01:30 PM</span>
-                  <span>03:30 PM (Close)</span>
-                </div>
+            <div className="terminal-info">
+              <div className="terminal-subhead">
+                <h3>Instrument details</h3>
               </div>
-
-              {/* Order Book Depth & Institutional Indicators Grid */}
-              <div className="row g-3">
-                {/* 5-Level Order Book (Depth) */}
-                <div className="col-12 col-lg-7">
-                  <div className="card border rounded-3 p-3 bg-light bg-opacity-25 h-100">
-                    <div className="d-flex align-items-center justify-content-between mb-2">
-                      <span className="fw-bold fs-12 text-uppercase text-secondary">
-                        <i className="ti ti-stack-2 me-1" /> Order Book Depth Ladder
-                      </span>
-                      <span className="text-muted fs-11">CSCS &amp; DTC Aggregated</span>
-                    </div>
-
-                    <div className="row g-2 fs-11 font-monospace">
-                      {/* Bids Column */}
-                      <div className="col-6">
-                        <div className="d-flex justify-content-between text-muted pb-1 border-bottom fw-bold">
-                          <span>BID QTY</span>
-                          <span>PRICE</span>
-                        </div>
-                        {orderBookBids.map((b, i) => (
-                          <div
-                            key={i}
-                            className="d-flex justify-content-between py-1 position-relative"
-                            style={{ zIndex: 1 }}
-                          >
-                            <span className="text-secondary">{fmtNum(b.size)}</span>
-                            <span className="fw-bold text-success">{fmtMoney(b.price, activeInstrument.currency)}</span>
-                            <div
-                              className="position-absolute top-0 end-0 bottom-0 bg-success bg-opacity-10"
-                              style={{ width: `${(b.total / maxDepth) * 100}%`, zIndex: -1 }}
-                            />
-                          </div>
-                        ))}
-                      </div>
-
-                      {/* Asks Column */}
-                      <div className="col-6">
-                        <div className="d-flex justify-content-between text-muted pb-1 border-bottom fw-bold">
-                          <span>PRICE</span>
-                          <span>ASK QTY</span>
-                        </div>
-                        {orderBookAsks.map((a, i) => (
-                          <div
-                            key={i}
-                            className="d-flex justify-content-between py-1 position-relative"
-                            style={{ zIndex: 1 }}
-                          >
-                            <span className="fw-bold text-danger">{fmtMoney(a.price, activeInstrument.currency)}</span>
-                            <span className="text-secondary">{fmtNum(a.size)}</span>
-                            <div
-                              className="position-absolute top-0 start-0 bottom-0 bg-danger bg-opacity-10"
-                              style={{ width: `${(a.total / maxDepth) * 100}%`, zIndex: -1 }}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    </div>
+              <dl className="terminal-stats">
+                {activeInstrument.yieldBps !== undefined ? (
+                  <div>
+                    <dt>Yield (YTM)</dt>
+                    <dd>{(activeInstrument.yieldBps / 100).toFixed(2)}%</dd>
                   </div>
+                ) : (
+                  <div>
+                    <dt>P/E ratio (TTM)</dt>
+                    <dd>{activeInstrument.peRatio ?? '—'}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt>Beta (5Y)</dt>
+                  <dd>{activeInstrument.beta ?? '—'}</dd>
                 </div>
-
-                {/* Institutional Metrics & Fundamental Specs */}
-                <div className="col-12 col-lg-5">
-                  <div className="card border rounded-3 p-3 bg-white h-100">
-                    <span className="fw-bold fs-12 text-uppercase text-secondary mb-2">
-                      <i className="ti ti-info-circle me-1" /> Institutional Stats
+                <div>
+                  <dt>52-week range</dt>
+                  <dd className="terminal-stat-range">
+                    <span>
+                      {fmtMoney(activeInstrument.yearLow, activeInstrument.currency)} – {fmtMoney(activeInstrument.yearHigh, activeInstrument.currency)}
                     </span>
-
-                    <div className="d-flex flex-column gap-2 fs-12">
-                      <div className="d-flex justify-content-between pb-1 border-bottom">
-                        <span className="text-muted">P/E Ratio (TTM)</span>
-                        <span className="font-monospace text-dark fw-semibold">{activeInstrument.peRatio || '—'}</span>
-                      </div>
-                      <div className="d-flex justify-content-between pb-1 border-bottom">
-                        <span className="text-muted">Beta (5Y Monthly)</span>
-                        <span className="font-monospace text-dark fw-semibold">{activeInstrument.beta || '—'}</span>
-                      </div>
-                      <div className="d-flex justify-content-between pb-1 border-bottom">
-                        <span className="text-muted">52-Week Range</span>
-                        <span className="font-monospace text-dark fw-semibold fs-11">
-                          {fmtMoney(activeInstrument.yearLow, activeInstrument.currency)} - {fmtMoney(activeInstrument.yearHigh, activeInstrument.currency)}
-                        </span>
-                      </div>
-                      <div className="d-flex justify-content-between pb-1 border-bottom">
-                        <span className="text-muted">Custody Venue</span>
-                        <span className="text-dark fw-medium fs-11 text-truncate" style={{ maxWidth: 140 }}>
-                          {activeInstrument.venue}
-                        </span>
-                      </div>
-                      <div className="d-flex justify-content-between">
-                        <span className="text-muted">SEC Suitability Gate</span>
-                        <span className="text-success fw-medium">
-                          <i className="ti ti-shield-check" /> Verified Retail &amp; Corp
-                        </span>
-                      </div>
+                    <div className="terminal-range-track" aria-hidden="true">
+                      <i style={{ left: `${rangePercent(activeInstrument.lastPrice, activeInstrument.yearLow, activeInstrument.yearHigh)}%` }} />
                     </div>
-                  </div>
+                  </dd>
                 </div>
-              </div>
+                <div>
+                  <dt>Custody venue</dt>
+                  <dd>{activeInstrument.venue}</dd>
+                </div>
+                <div>
+                  <dt>Suitability</dt>
+                  <dd className="is-gain">
+                    <i className="ti ti-shield-check me-1" aria-hidden="true" />
+                    Verified retail &amp; corporate
+                  </dd>
+                </div>
+              </dl>
             </div>
           </div>
-        </div>
+        </section>
       </div>
 
-      {/* Internal Trading Halt Modal if rendered standalone */}
+      {/* Trading halt / resume simulation dialog */}
       {internalHaltModal && (
         <div
-          className="modal fade show d-block"
-          tabIndex={-1}
-          style={{ backgroundColor: 'rgba(15, 23, 42, 0.7)', backdropFilter: 'blur(3px)', zIndex: 1060 }}
+          className="terminal-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="terminal-halt-title"
           onClick={() => setInternalHaltModal(null)}
         >
-          <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-content shadow-lg border-0 rounded-3">
-              <div className="modal-header bg-danger text-white py-3 px-4">
-                <h5 className="modal-title fw-bold fs-16 m-0 d-flex align-items-center gap-2">
-                  <i className="ti ti-alert-octagon fs-20" />
-                  Trading controls
-                </h5>
-                <button
-                  type="button"
-                  className="btn-close btn-close-white"
-                  onClick={() => setInternalHaltModal(null)}
-                />
-              </div>
-              <div className="modal-body p-4">
-                <p className="fs-14 text-dark mb-3">
-                  {internalHaltModal.tradingStatus === 'ACTIVE' ? 'Pause' : 'Resume'} trading for <strong>{internalHaltModal.ticker}</strong> ({internalHaltModal.name}).
+          <div className="terminal-modal" onClick={(e) => e.stopPropagation()}>
+            <header className="terminal-modal-head">
+              <div>
+                <h3 id="terminal-halt-title">
+                  {internalHaltModal.tradingStatus === 'ACTIVE' ? 'Pause trading' : 'Resume trading'}
+                </h3>
+                <p>
+                  {internalHaltModal.ticker} · {internalHaltModal.name}
                 </p>
-                <div className="p-3 bg-light rounded-3 border mb-3 fs-12">
-                  <div><strong>Venue:</strong> {internalHaltModal.venue}</div>
-                  <div><strong>Last Price:</strong> {fmtMoney(internalHaltModal.lastPrice, internalHaltModal.currency)}</div>
-                  <div><strong>Current Status:</strong> {internalHaltModal.tradingStatus}</div>
-                </div>
-                <div className="mb-3">
-                  <label className="form-label fs-12 fw-semibold text-muted">Reason or SEC reference</label>
-                  <textarea
-                    className="form-control form-control-sm"
-                    rows={2}
-                    aria-label="Reason or SEC reference" value={reason} onChange={event => setReason(event.target.value)}
-                  />
-                </div>
-                <div className="d-flex justify-content-end gap-2">
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-outline-secondary"
-                    onClick={() => setInternalHaltModal(null)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${internalHaltModal.tradingStatus === 'ACTIVE' ? 'btn-danger' : 'btn-success'}`}
-                    disabled={!reason.trim()}
-                    onClick={() => {
-                      const nextStatus = internalHaltModal.tradingStatus === 'ACTIVE' ? 'HALTED' : 'ACTIVE';
-                      setInstruments((prev) =>
-                        prev.map((i) => (i.ticker === internalHaltModal.ticker ? { ...i, tradingStatus: nextStatus } : i))
-                      );
-                      toast('success', `Simulation: ${internalHaltModal.ticker} ${nextStatus}`);
-                      setInternalHaltModal(null);
-                    }}
-                  >
-                    {internalHaltModal.tradingStatus === 'ACTIVE' ? 'Simulate halt' : 'Simulate reopening'}
-                  </button>
-                </div>
               </div>
+              <button
+                type="button"
+                className="terminal-modal-close"
+                aria-label="Close dialog"
+                onClick={() => setInternalHaltModal(null)}
+              >
+                <i className="ti ti-x" aria-hidden="true" />
+              </button>
+            </header>
+
+            <div className="terminal-modal-body">
+              <dl className="terminal-modal-meta">
+                <div>
+                  <dt>Venue</dt>
+                  <dd>{internalHaltModal.venue}</dd>
+                </div>
+                <div>
+                  <dt>Last price</dt>
+                  <dd>{fmtMoney(internalHaltModal.lastPrice, internalHaltModal.currency)}</dd>
+                </div>
+                <div>
+                  <dt>Current status</dt>
+                  <dd>{internalHaltModal.tradingStatus === 'ACTIVE' ? 'Active' : 'Halted'}</dd>
+                </div>
+              </dl>
+
+              <label className="terminal-modal-label" htmlFor="terminal-halt-reason">
+                Reason or SEC reference
+              </label>
+              <textarea
+                id="terminal-halt-reason"
+                className="form-control"
+                rows={3}
+                placeholder="Enter regulatory notice or internal risk rationale..."
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+              />
             </div>
+
+            <footer className="terminal-modal-foot">
+              <button
+                type="button"
+                className="btn btn-outline-secondary"
+                onClick={() => setInternalHaltModal(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={`btn ${internalHaltModal.tradingStatus === 'ACTIVE' ? 'btn-danger' : 'btn-primary'}`}
+                disabled={!reason.trim()}
+                onClick={() => {
+                  const nextStatus = internalHaltModal.tradingStatus === 'ACTIVE' ? 'HALTED' : 'ACTIVE';
+                  setInstruments((prev) =>
+                    prev.map((i) => (i.ticker === internalHaltModal.ticker ? { ...i, tradingStatus: nextStatus } : i))
+                  );
+                  toast('success', `Simulation: ${internalHaltModal.ticker} set to ${nextStatus === 'ACTIVE' ? 'Active' : 'Halted'}`);
+                  setInternalHaltModal(null);
+                }}
+              >
+                {internalHaltModal.tradingStatus === 'ACTIVE' ? 'Simulate halt' : 'Simulate reopening'}
+              </button>
+            </footer>
           </div>
         </div>
       )}

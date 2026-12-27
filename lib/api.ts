@@ -825,6 +825,151 @@ function resolveDummyFallback(path: string, method: string = 'GET', body?: unkno
     };
   }
 
+  // Exchange rates & spreads (stateful mock store for demo/prototype mode)
+  const mockRateKey = '__pae_mock_exchange_rates';
+  const mockStore = (globalThis as any);
+  if (!mockStore[mockRateKey]) {
+    const seed = [
+      { from: 'USD', to: 'NGN', market: 1650.17 },
+      { from: 'GBP', to: 'NGN', market: 2128.71 },
+      { from: 'EUR', to: 'NGN', market: 1782.18 },
+      { from: 'CAD', to: 'NGN', market: 1188.12 },
+      { from: 'USDT', to: 'NGN', market: 1650.17 },
+      { from: 'USDC', to: 'NGN', market: 1650.17 },
+      { from: 'EUR', to: 'GHS', market: 17.28 },
+      { from: 'USD', to: 'KES', market: 129.03 },
+      { from: 'USDT', to: 'KES', market: 129.03 },
+      { from: 'USD', to: 'ZAR', market: 17.51 },
+    ];
+    mockStore[mockRateKey] = seed.map((s) => ({
+      pair_key: `${s.from}/${s.to}`,
+      from_currency: s.from,
+      to_currency: s.to,
+      market_rate: s.market.toFixed(6),
+      override_rate: null,
+      override_enabled: false,
+      effective_rate: s.market.toFixed(6),
+      fx_spread_bps: 50,
+      customer_rate: (s.market * (1 - 50 / 10000)).toFixed(6),
+      max_deviation_pct: '2.5000',
+      source: 'reference',
+      reason: '',
+      updated_at: null,
+    }));
+  }
+  const mockRates: any[] = mockStore[mockRateKey];
+
+  if (cleanPath === '/admin/rates' && method === 'GET') {
+    return { rates: mockRates, timestamp: new Date().toISOString() };
+  }
+  const rateMatch = cleanPath.match(/^\/admin\/rates\/([A-Za-z0-9]+)\/([A-Za-z0-9]+)$/);
+  if (rateMatch) {
+    const from = rateMatch[1].toUpperCase();
+    const to = rateMatch[2].toUpperCase();
+    const pairKey = `${from}/${to}`;
+    const payload = (body || {}) as Record<string, any>;
+    let existing = mockRates.find((r) => r.pair_key === pairKey);
+    if (method === 'PUT') {
+      const market = existing ? Number(existing.market_rate) : 1;
+      const overrideEnabled = Boolean(payload.override_enabled);
+      const overrideRate = payload.override_rate != null && payload.override_rate !== '' ? Number(payload.override_rate) : null;
+      const spreadBps = Number(payload.fx_spread_bps ?? existing?.fx_spread_bps ?? 50);
+      const maxDev = Number(payload.max_deviation_pct ?? existing?.max_deviation_pct ?? 2.5);
+      const effective = overrideEnabled && overrideRate && overrideRate > 0 ? overrideRate : market;
+      const updated = {
+        pair_key: pairKey,
+        from_currency: from,
+        to_currency: to,
+        market_rate: market.toFixed(6),
+        override_rate: overrideRate ? overrideRate.toFixed(6) : null,
+        override_enabled: overrideEnabled,
+        effective_rate: effective.toFixed(6),
+        fx_spread_bps: spreadBps,
+        customer_rate: (effective * (1 - spreadBps / 10000)).toFixed(6),
+        max_deviation_pct: maxDev.toFixed(4),
+        source: overrideEnabled ? 'manual_override' : 'reference',
+        reason: String(payload.reason || 'Updated by administrator'),
+        updated_at: new Date().toISOString(),
+      };
+      if (existing) {
+        Object.assign(existing, updated);
+      } else {
+        mockRates.push(updated);
+        existing = updated;
+      }
+      return { rate: existing };
+    }
+    if (method === 'DELETE') {
+      if (existing) {
+        const market = Number(existing.market_rate);
+        const spreadBps = Number(existing.fx_spread_bps ?? 50);
+        existing.override_rate = null;
+        existing.override_enabled = false;
+        existing.effective_rate = market.toFixed(6);
+        existing.customer_rate = (market * (1 - spreadBps / 10000)).toFixed(6);
+        existing.source = 'reference';
+        existing.reason = String(payload.reason || 'Reverted to live market rate');
+        existing.updated_at = new Date().toISOString();
+      }
+      return { rate: existing };
+    }
+  }
+
+  const mockCorridorKey = '__pae_mock_corridors';
+  if (!mockStore[mockCorridorKey]) {
+    mockStore[mockCorridorKey] = [
+      { code: 'USD/NGN', source_asset: 'USD', destination_asset: 'NGN', status: 'active', is_active: true },
+      { code: 'EUR/GHS', source_asset: 'EUR', destination_asset: 'GHS', status: 'active', is_active: true },
+      { code: 'USDT/KES', source_asset: 'USDT', destination_asset: 'KES', status: 'active', is_active: true },
+    ];
+  }
+  if (cleanPath === '/admin/corridors/dashboard' && method === 'GET') {
+    return { corridors: mockStore[mockCorridorKey], items: mockStore[mockCorridorKey] };
+  }
+  if (cleanPath.startsWith('/admin/market-controls/corridors/') && (method === 'PATCH' || method === 'POST')) {
+    const code = decodeURIComponent(cleanPath.replace('/admin/market-controls/corridors/', '').replace(/\/toggle$/, ''));
+    const active = Boolean((body as any)?.is_active);
+    const hit = mockStore[mockCorridorKey].find((c: any) => c.code === code);
+    if (hit) {
+      hit.is_active = active;
+      hit.status = active ? 'active' : 'paused';
+    }
+    return { code, is_active: active };
+  }
+
+  const mockConfigKey = '__pae_mock_config_drafts';
+  if (!mockStore[mockConfigKey]) {
+    mockStore[mockConfigKey] = [];
+  }
+  const cfgListMatch = cleanPath.match(/^\/admin\/config\/([^/]+)$/);
+  if (cfgListMatch && method === 'GET') {
+    const table = cfgListMatch[1];
+    return { items: mockStore[mockConfigKey].filter((d: any) => d.config_type === table) };
+  }
+  const cfgDraftMatch = cleanPath.match(/^\/admin\/config\/([^/]+)\/draft$/);
+  if (cfgDraftMatch && method === 'POST') {
+    const table = cfgDraftMatch[1];
+    const p = (body || {}) as Record<string, any>;
+    const draft = {
+      id: `DRAFT-${Date.now()}`,
+      config_type: table,
+      scope_key: p.scope_key || 'global',
+      version: p.version || 'v1',
+      status: 'draft',
+      payload: p.payload || {},
+      created_at: new Date().toISOString(),
+    };
+    mockStore[mockConfigKey].unshift(draft);
+    return draft;
+  }
+  const cfgPromoteMatch = cleanPath.match(/^\/admin\/config\/([^/]+)\/([^/]+)\/promote$/);
+  if (cfgPromoteMatch && method === 'POST') {
+    const draftId = cfgPromoteMatch[2];
+    const hit = mockStore[mockConfigKey].find((d: any) => d.id === draftId);
+    if (hit) hit.status = 'promoted';
+    return hit || { id: draftId, status: 'promoted' };
+  }
+
   // Wallets, Beneficiaries, Billers, Notifications (Client app)
   if (cleanPath === '/wallets') {
     return {
