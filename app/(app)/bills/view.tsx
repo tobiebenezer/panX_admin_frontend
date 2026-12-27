@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, listOf } from '@/lib/api';
 import { fmtMoney, fmtDate } from '@/lib/format';
 import { Card, DataTable, EmptyState, ErrorState, Modal, PageHeader, Skeleton, StatusPill } from '@/components/ui';
+import { DateRangeFilter } from '@/components/DateRangeFilter';
+import { DateRange, EMPTY_DATE_RANGE, inDateRange } from '@/lib/dateFilter';
 import { useToast } from '@/components/Toast';
 
 type Row = Record<string, any>;
@@ -37,6 +39,7 @@ export default function BillsView() {
   const [confirming, setConfirming] = useState(false);
   const [paying, setPaying] = useState(false);
   const [recent, setRecent] = useState<Row[] | null>(null);
+  const [dateRange, setDateRange] = useState<DateRange>(EMPTY_DATE_RANGE);
 
   useEffect(() => {
     Promise.all([api.get('/billers'), api.get('/wallets')])
@@ -301,10 +304,11 @@ export default function BillsView() {
         <Card
           title="Recent Bill Payments"
           className="shadow-sm border-0"
+          actions={<DateRangeFilter value={dateRange} onChange={setDateRange} ariaLabel="Filter bill payments by date" />}
         >
           <DataTable
             columns={['Biller', 'Customer Ref', 'Amount', 'Status', 'Date']}
-            rows={recent}
+            rows={recent ? recent.filter((b) => inDateRange(b.created_at, dateRange)) : null}
             emptyIcon="ti-device-mobile"
             emptyTitle="No bill payments yet"
             emptyHint="Make your first bill payment using the form above."

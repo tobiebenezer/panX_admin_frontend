@@ -4,6 +4,8 @@ import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { PageHeader, Modal, StatusPill } from '@/components/ui';
+import { DateRangeFilter } from '@/components/DateRangeFilter';
+import { DateRange, EMPTY_DATE_RANGE, inDateRange } from '@/lib/dateFilter';
 import { fmtMoney, fmtNum } from '@/lib/format';
 import { useToast } from '@/components/Toast';
 import { api, listOf } from '@/lib/api';
@@ -31,6 +33,7 @@ function OrderBook({ params }: { params: Pick<URLSearchParams, 'get'> }) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'PARTIALLY_FILLED' | 'FAILED' | 'FILLED'>('ALL');
   const [staffFilter, setStaffFilter] = useState<'ALL' | 'STAFF_ONLY' | 'DIRECT_ONLY'>('ALL');
+  const [dateRange, setDateRange] = useState<DateRange>(EMPTY_DATE_RANGE);
 
   const loadOrders = useCallback(() => {
     if (preview) return;
@@ -110,9 +113,9 @@ function OrderBook({ params }: { params: Pick<URLSearchParams, 'get'> }) {
       const matchStaff =
         staffFilter === 'ALL' ||
         (staffFilter === 'STAFF_ONLY' ? ord.staffAssisted : !ord.staffAssisted);
-      return matchSearch && matchStatus && matchStaff;
+      return matchSearch && matchStatus && matchStaff && inDateRange(ord.timestamp, dateRange);
     });
-  }, [orders, search, statusFilter, staffFilter]);
+  }, [orders, search, statusFilter, staffFilter, dateRange]);
 
   const handleOpenAction = (order: ConsoleOrder, actionType: 'RETRY' | 'CANCEL') => {
     setActionModal({
@@ -271,6 +274,9 @@ function OrderBook({ params }: { params: Pick<URLSearchParams, 'get'> }) {
                 <option value="STAFF_ONLY">Staff orders</option>
                 <option value="DIRECT_ONLY">Client orders</option>
               </select>
+            </div>
+            <div className="col-12 col-md-auto mt-2">
+              <DateRangeFilter value={dateRange} onChange={setDateRange} ariaLabel="Filter orders by date" />
             </div>
             <div className="col-12 col-md-2 text-end">
               <span className="badge bg-light text-muted border px-3 py-2">

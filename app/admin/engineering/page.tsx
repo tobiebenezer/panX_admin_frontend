@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { api, listOf } from '@/lib/api';
 import { Modal } from '@/components/ui';
 import { useToast } from '@/components/Toast';
 import { InternalNotesDrawer } from '@/components/admin/InternalNotesDrawer';
@@ -35,15 +36,99 @@ const SAMPLE_DEAD_LETTER_JOBS: QueueJob[] = [
 
 export default function EngineeringConsolePage() {
   const { toast } = useToast();
-  const [jobs, setJobs] = useState<QueueJob[]>(SAMPLE_DEAD_LETTER_JOBS);
+  const isMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+  const [jobs, setJobs] = useState<QueueJob[]>(isMock ? SAMPLE_DEAD_LETTER_JOBS : []);
   const [activeTab, setActiveTab] = useState<'health' | 'dlq' | 'flags' | 'migrations'>('health');
+  const [engError, setEngError] = useState<string | null>(null);
+  const [loadingEng, setLoadingEng] = useState(false);
 
   // Feature Flags
-  const [flags, setFlags] = useState([
-    { id: 'flag_us_stocks_fractional', name: 'Fractional US Stock Trading', enabled: true, rollout: 100 },
-    { id: 'flag_instant_nip_payouts', name: 'Instant NIP Direct Rail Payouts', enabled: true, rollout: 100 },
-    { id: 'flag_virtual_card_issuing', name: 'Virtual Dollar Mastercards', enabled: false, rollout: 0 },
-  ]);
+  const [flags, setFlags] = useState(
+    isMock
+      ? [
+          { id: 'flag_us_stocks_fractional', name: 'Fractional US Stock Trading', enabled: true, rollout: 100 },
+          { id: 'flag_instant_nip_payouts', name: 'Instant NIP Direct Rail Payouts', enabled: true, rollout: 100 },
+          { id: 'flag_virtual_card_issuing', name: 'Virtual Dollar Mastercards', enabled: false, rollout: 0 },
+        ]
+      : ([] as Array<{ id: string; name: string; enabled: boolean; rollout: number }>)
+  );
+
+  const [services, setServices] = useState<Array<{ name: string; env: string; uptime: string; latency: string; error: string; status: string }>>(
+    isMock
+      ? [
+          { name: 'exchange-core-api', env: 'Go 1.22 / EKS node-prod-01', uptime: '99.99%', latency: '18ms / 85ms', error: '0.01%', status: 'HEALTHY' },
+          { name: 'broker-drivewealth-sync', env: 'Node 20 / EKS node-prod-02', uptime: '99.95%', latency: '45ms / 142ms', error: '0.04%', status: 'HEALTHY' },
+          { name: 'settlement-nip-worker', env: 'Go 1.22 / Worker Pod 4', uptime: '99.98%', latency: '110ms / 480ms', error: '0.08%', status: 'HEALTHY' },
+          { name: 'aml-screening-engine', env: 'Python 3.11 / Worker Pod 8', uptime: '100.0%', latency: '24ms / 95ms', error: '0.00%', status: 'HEALTHY' },
+        ]
+      : []
+  );
+
+  const loadEngineering = useCallback(() => {
+    setLoadingEng(true);
+    setEngError(null);
+    let firstErr: string | null = null;
+    const capture = (err: any) => {
+      if (!firstErr) firstErr = err?.payload?.error || err?.message || 'Could not load engineering data';
+      return null;
+    };
+    Promise.all([
+      api.get('/admin/observability/errors?limit=25').catch(capture),
+      api.get('/admin/feature-flags').catch(capture),
+      api.get('/admin/observability/summary').catch(capture),
+    ])
+      .then(([errRes, flagRes, summaryRes]) => {
+        const errs = listOf<any>(errRes, 'errors', 'items');
+        if (errs.length > 0) {
+          setJobs(
+            errs.map((e: any) => ({
+              id: String(e.id || e.error_code || ''),
+              queue: e.service_name || e.source || 'api',
+              payload: e.message || e.error_message || '',
+              failedReason: e.status || e.severity || 'open',
+              attemptCount: Number(e.occurrence_count ?? e.count ?? 1),
+              failedAt: e.last_seen_at || e.created_at || '',
+            }))
+          );
+        } else if (!isMock) {
+          setJobs([]);
+        }
+        const remoteFlags = listOf<any>(flagRes, 'flags', 'items');
+        if (remoteFlags.length > 0) {
+          setFlags(
+            remoteFlags.map((f: any) => ({
+              id: String(f.key || f.id),
+              name: f.name || f.description || f.key || '',
+              enabled: Boolean(f.enabled ?? f.is_enabled),
+              rollout: Number(f.rollout_percentage ?? f.rollout ?? (f.enabled ? 100 : 0)),
+            }))
+          );
+        } else if (!isMock) {
+          setFlags([]);
+        }
+        const instances = Array.isArray(summaryRes?.service_instances) ? summaryRes.service_instances : [];
+        if (instances.length > 0) {
+          setServices(
+            instances.map((inst: any) => ({
+              name: String(inst.service_name || inst.instance_id || 'service'),
+              env: String(inst.version || inst.environment || inst.hostname || 'production'),
+              uptime: inst.last_seen_at ? new Date(inst.last_seen_at).toLocaleString() : '—',
+              latency: inst.avg_latency_ms ? `${inst.avg_latency_ms}ms` : '—',
+              error: inst.error_rate ? `${inst.error_rate}%` : '—',
+              status: String(inst.status || 'HEALTHY').toUpperCase(),
+            }))
+          );
+        } else if (!isMock) {
+          setServices([]);
+        }
+        if (!errRes && !flagRes && !summaryRes && firstErr) setEngError(firstErr);
+      })
+      .finally(() => setLoadingEng(false));
+  }, [isMock]);
+
+  useEffect(() => {
+    loadEngineering();
+  }, [loadEngineering]);
 
   // Operational Action Modal
   const [actionModal, setActionModal] = useState<{
@@ -94,22 +179,47 @@ export default function EngineeringConsolePage() {
     }, 500);
   };
 
-  const toggleFlagStatus = (flagId: string) => {
-    setFlags((prev) =>
-      prev.map((f) => {
-        if (f.id === flagId) {
-          const nextState = !f.enabled;
-          toast('success', `${f.name} ${nextState ? 'enabled' : 'disabled'}`);
-          return { ...f, enabled: nextState, rollout: nextState ? (f.rollout === 0 ? 100 : f.rollout) : 0 };
-        }
-        return f;
-      })
-    );
+  const toggleFlagStatus = async (flagId: string) => {
+    const target = flags.find((f) => f.id === flagId);
+    if (!target) return;
+    const nextState = !target.enabled;
+    const nextRollout = nextState ? (target.rollout === 0 ? 100 : target.rollout) : 0;
+    try {
+      await api.post('/admin/feature-flags', {
+        key: flagId,
+        enabled: nextState,
+        rollout_percentage: nextRollout,
+      });
+      setFlags((prev) =>
+        prev.map((f) => (f.id === flagId ? { ...f, enabled: nextState, rollout: nextRollout } : f))
+      );
+      toast('success', `${target.name} ${nextState ? 'enabled' : 'disabled'}`);
+    } catch (err: any) {
+      if (isMock) {
+        setFlags((prev) =>
+          prev.map((f) => (f.id === flagId ? { ...f, enabled: nextState, rollout: nextRollout } : f))
+        );
+        toast('success', `${target.name} ${nextState ? 'enabled' : 'disabled'}`);
+      } else {
+        toast('error', err?.payload?.error || err?.message || 'Could not update feature flag');
+      }
+    }
   };
 
   return (
     <div className="workspace-page">
-      <h1 className="page-main-title mb-3">Sandbox</h1>
+      <div className="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+        <h1 className="page-main-title m-0">Engineering</h1>
+        <button type="button" className="btn btn-outline-secondary btn-sm" disabled={loadingEng} onClick={loadEngineering}>
+          {loadingEng ? 'Loading...' : 'Refresh'}
+        </button>
+      </div>
+      {engError && !isMock && (
+        <div className="customers-error mb-3" role="alert">
+          <span>{engError}</span>
+          <button type="button" className="btn btn-sm btn-outline-danger" onClick={loadEngineering}>Retry</button>
+        </div>
+      )}
       <div className="console-tabs" role="group" aria-label="Developer tools">
         {([
           ['health', 'Services'], ['dlq', `Failed jobs (${jobs.length})`],
@@ -135,12 +245,14 @@ export default function EngineeringConsolePage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {[
-                    { name: 'exchange-core-api', env: 'Go 1.22 / EKS node-prod-01', uptime: '99.99%', latency: '18ms / 85ms', error: '0.01%', status: 'HEALTHY' },
-                    { name: 'broker-drivewealth-sync', env: 'Node 20 / EKS node-prod-02', uptime: '99.95%', latency: '45ms / 142ms', error: '0.04%', status: 'HEALTHY' },
-                    { name: 'settlement-nip-worker', env: 'Go 1.22 / Worker Pod 4', uptime: '99.98%', latency: '110ms / 480ms', error: '0.08%', status: 'HEALTHY' },
-                    { name: 'aml-screening-engine', env: 'Python 3.11 / Worker Pod 8', uptime: '100.0%', latency: '24ms / 95ms', error: '0.00%', status: 'HEALTHY' },
-                  ].map((s) => (
+                  {services.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="text-center text-muted py-4">
+                        {loadingEng ? 'Loading services...' : 'No active service instances reported.'}
+                      </td>
+                    </tr>
+                  ) : (
+                  services.map((s) => (
                     <tr key={s.name}>
                       <td className="fw-bold font-monospace text-dark">{s.name}</td>
                       <td className="text-muted fs-12">{s.env}</td>
@@ -162,7 +274,7 @@ export default function EngineeringConsolePage() {
                         </button>
                       </td>
                     </tr>
-                  ))}
+                  )))}
                 </tbody>
               </table>
             </div>

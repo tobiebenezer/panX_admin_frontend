@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { api, listOf } from '@/lib/api';
 import { fmtMoney, fmtNum } from '@/lib/format';
 import { useToast } from '@/components/Toast';
 import { InternalNotesDrawer } from '@/components/admin/InternalNotesDrawer';
@@ -28,8 +29,49 @@ const SAMPLE_TREASURY_ACCOUNTS: BankAccountBalance[] = [
 
 export default function FinanceTreasuryPage() {
   const { toast } = useToast();
-  const [accounts, setAccounts] = useState<BankAccountBalance[]>(SAMPLE_TREASURY_ACCOUNTS);
+  const isMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+  const [accounts, setAccounts] = useState<BankAccountBalance[]>(isMock ? SAMPLE_TREASURY_ACCOUNTS : []);
+  const [loadingAccounts, setLoadingAccounts] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'balances' | 'sweeps' | 'close_checklist' | 'profit_analytics'>('balances');
+
+  const loadTreasury = useCallback(() => {
+    setLoadingAccounts(true);
+    setFetchError(null);
+    let firstErr: string | null = null;
+    const capture = (err: any) => {
+      if (!firstErr) firstErr = err?.payload?.error || err?.message || 'Could not load treasury accounts';
+      return null;
+    };
+    Promise.all([
+      api.get('/admin/sweeps/accounts').catch(capture),
+    ])
+      .then(([accRes]) => {
+        const remote = listOf<any>(accRes, 'accounts', 'items');
+        if (remote.length > 0) {
+          setAccounts(
+            remote.map((a: any) => ({
+              id: String(a.id),
+              institution: a.label || a.provider_name || 'Custody account',
+              accountNumber: a.address_or_vault_reference || a.provider_account_reference || a.provider_account_ref || '—',
+              currency: (String(a.asset_symbol || a.currency || 'USD').toUpperCase() as any),
+              balance: Number(a.current_balance ?? a.balance ?? 0),
+              type: (a.custody_type === 'cold' ? 'SEGREGATED_CUSTOMER_FLOAT' : 'PREFUNDED_PROVIDER_BUFFER') as BankAccountBalance['type'],
+            }))
+          );
+        } else if (isMock) {
+          setAccounts(SAMPLE_TREASURY_ACCOUNTS);
+        } else {
+          setAccounts([]);
+          if (firstErr) setFetchError(firstErr);
+        }
+      })
+      .finally(() => setLoadingAccounts(false));
+  }, [isMock]);
+
+  useEffect(() => {
+    loadTreasury();
+  }, [loadTreasury]);
 
   // Operational Action Modal
   const [actionModal, setActionModal] = useState<{
@@ -106,6 +148,9 @@ export default function FinanceTreasuryPage() {
         </div>
 
         <div className="d-flex align-items-center gap-2">
+          <button type="button" className="btn btn-outline-secondary btn-sm" disabled={loadingAccounts} onClick={loadTreasury}>
+            {loadingAccounts ? 'Loading...' : 'Refresh'}
+          </button>
           <Link href="/admin/pricing" className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
             <i className="ti ti-arrows-exchange" /> Exchange rates
           </Link>
@@ -115,6 +160,12 @@ export default function FinanceTreasuryPage() {
         </div>
       </div>
 
+      {fetchError && !isMock && (
+        <div className="customers-error mb-3" role="alert">
+          <span>{fetchError}</span>
+          <button type="button" className="btn btn-sm btn-outline-danger" onClick={loadTreasury}>Retry</button>
+        </div>
+      )}
       <dl className="desk-summary treasury-summary">
         {['NGN', 'USD'].map(currency => (
           <div key={currency}><dt>{currency} balance</dt><dd>{fmtMoney(accounts.reduce((sum, a) => a.currency === currency ? sum + a.balance : sum, 0), currency)}</dd></div>

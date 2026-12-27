@@ -6,6 +6,8 @@ import { fmtMoney, fmtDate } from '@/lib/format';
 import { useToast } from '@/components/Toast';
 import { api, listOf } from '@/lib/api';
 import { InternalNotesDrawer } from '@/components/admin/InternalNotesDrawer';
+import { DateRangeFilter } from '@/components/DateRangeFilter';
+import { DateRange, EMPTY_DATE_RANGE, inDateRange } from '@/lib/dateFilter';
 
 interface DisputeCase {
   id: string;
@@ -66,8 +68,9 @@ export default function DisputesSupportPage() {
   const { toast } = useToast();
   const [disputes, setDisputes] = useState<DisputeCase[]>([]);
   const [filter, setFilter] = useState('All');
-  const cases = disputes.filter(d => filter === 'All' || (filter === 'Urgent' ? d.isUrgent :
-    !['RESOLVED', 'DECLINED', 'CLOSED'].includes(d.status)));
+  const [dateRange, setDateRange] = useState<DateRange>(EMPTY_DATE_RANGE);
+  const cases = disputes.filter(d => (filter === 'All' || (filter === 'Urgent' ? d.isUrgent :
+    !['RESOLVED', 'DECLINED', 'CLOSED'].includes(d.status))) && inDateRange((d as any).created_at || d.slaDeadline, dateRange));
   const [loadingDisputes, setLoadingDisputes] = useState(false);
 
   const loadDisputes = useCallback(() => {
@@ -204,6 +207,9 @@ export default function DisputesSupportPage() {
         {['All', 'Open', 'Urgent'].map(value => (
           <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{value}</button>
         ))}
+      </div>
+      <div className="mb-3">
+        <DateRangeFilter value={dateRange} onChange={setDateRange} ariaLabel="Filter disputes by date" />
       </div>
       <div className="card">
         <div className="card-body p-0">

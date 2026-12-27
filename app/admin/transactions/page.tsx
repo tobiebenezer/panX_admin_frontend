@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { Card, DataTable, ErrorState, Modal, PageHeader, StatusPill } from '@/components/ui';
+import { DateRangeFilter } from '@/components/DateRangeFilter';
+import { DateRange, EMPTY_DATE_RANGE, appendDateParams, inDateRange } from '@/lib/dateFilter';
 import { useToast } from '@/components/Toast';
 
 import { TransactionsAnalyticsView } from '@/components/admin/transactions/TransactionsAnalyticsView';
@@ -22,6 +24,7 @@ export default function AdminTransactionsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [stateFilter, setStateFilter] = useState('');
   const [productFilter, setProductFilter] = useState<'all' | 'crypto' | 'fx' | 'bills' | 'stocks'>('all');
+  const [dateRange, setDateRange] = useState<DateRange>(EMPTY_DATE_RANGE);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
@@ -40,6 +43,7 @@ export default function AdminTransactionsPage() {
     const params = new URLSearchParams();
     if (searchQuery.trim()) params.set('q', searchQuery.trim());
     if (stateFilter) params.set('state', stateFilter);
+    appendDateParams(params, dateRange);
     params.set('limit', '50');
     params.set('offset', String(offset));
 
@@ -58,7 +62,7 @@ export default function AdminTransactionsPage() {
         toast('error', err.message || 'Could not load transactions ledger');
       })
       .finally(() => { if (current === request.current) setLoading(false); });
-  }, [searchQuery, stateFilter, offset, toast]);
+  }, [searchQuery, stateFilter, dateRange, offset, toast]);
 
   useEffect(() => {
     const timer = window.setTimeout(loadTransactions, searchQuery ? 250 : 0);
@@ -100,6 +104,7 @@ export default function AdminTransactionsPage() {
   }
 
   const displayedTransactions = (transactions || []).filter((tx) => {
+    if (!inDateRange(tx.created_at, dateRange)) return false;
     if (process.env.NEXT_PUBLIC_API_MOCK === '1') {
       if (stateFilter && tx.current_state !== stateFilter) return false;
       if (![tx.id, tx.quote_id, tx.user_email, tx.recipient_name].join(' ').toLowerCase().includes(searchQuery.trim().toLowerCase())) return false;
@@ -150,6 +155,11 @@ export default function AdminTransactionsPage() {
             <input type="search" className="form-control" aria-label="Search transactions"
               placeholder="Search by customer email, recipient, or reference" value={searchQuery}
               onChange={e => { setOffset(0); setSearchQuery(e.target.value); }} />
+            <DateRangeFilter
+              value={dateRange}
+              ariaLabel="Filter transactions by date"
+              onChange={(next) => { setOffset(0); setDateRange(next); }}
+            />
             <label>Product (this page)
               <select className="form-select" value={productFilter}
                 onChange={e => setProductFilter(e.target.value as typeof productFilter)}>

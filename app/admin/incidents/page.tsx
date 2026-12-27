@@ -7,6 +7,8 @@ import { Modal } from '@/components/ui';
 import { api, listOf } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { InternalNotesDrawer } from '@/components/admin/InternalNotesDrawer';
+import { DateRangeFilter } from '@/components/DateRangeFilter';
+import { DateRange, EMPTY_DATE_RANGE, inDateRange } from '@/lib/dateFilter';
 
 interface IncidentItem {
   id: string;
@@ -52,6 +54,7 @@ export default function IncidentsPage() {
   const [incidents, setIncidents] = useState<IncidentItem[]>(INITIAL_INCIDENTS);
   const [loadingIncidents, setLoadingIncidents] = useState(false);
   const [activeTab, setActiveTab] = useState<'room' | 'status_page'>('room');
+  const [dateRange, setDateRange] = useState<DateRange>(EMPTY_DATE_RANGE);
   const [components, setComponents] = useState<ServiceComponent[]>(INITIAL_COMPONENTS);
 
   const loadIncidents = useCallback(() => {
@@ -283,7 +286,10 @@ export default function IncidentsPage() {
         <div className="card-body p-4">
           {activeTab === 'room' && (
             <div className="d-flex flex-column gap-3">
-              {incidents.map((inc) => (
+              <div>
+                <DateRangeFilter value={dateRange} onChange={setDateRange} ariaLabel="Filter incidents by date" />
+              </div>
+              {incidents.filter((inc) => inDateRange(inc.startedAt, dateRange)).map((inc) => (
                 <div
                   key={inc.id}
                   className={`card border p-3 rounded-3 bg-white shadow-sm ${

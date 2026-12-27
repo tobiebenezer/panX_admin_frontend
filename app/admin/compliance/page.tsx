@@ -8,6 +8,8 @@ import { MaskedField } from '@/components/admin/MaskedField';
 import { api } from '@/lib/api';
 import { MoreActions } from '@/components/ui';
 import { InternalNotesDrawer } from '@/components/admin/InternalNotesDrawer';
+import { DateRangeFilter } from '@/components/DateRangeFilter';
+import { DateRange, EMPTY_DATE_RANGE, inDateRange } from '@/lib/dateFilter';
 
 interface AmlAlert {
   id: string;
@@ -78,6 +80,7 @@ export default function ComplianceRiskPage() {
   const [privacyLogs, setPrivacyLogs] = useState<any[]>([]);
   const [loadingLogs, setLoadingLogs] = useState(false);
   const [activeTab, setActiveTab] = useState<'monitoring' | 'filings' | 'travel_rule' | 'sanctions' | 'privacy'>('monitoring');
+  const [dateRange, setDateRange] = useState<DateRange>(EMPTY_DATE_RANGE);
   const [triggeringMonitoring, setTriggeringMonitoring] = useState(false);
   const [triggeringExpiry, setTriggeringExpiry] = useState(false);
 
@@ -141,9 +144,12 @@ export default function ComplianceRiskPage() {
       .then((res: any) => {
         setPrivacyLogs(res.logs || res.items || []);
       })
-      .catch(() => setPrivacyLogs([]))
+      .catch((err: any) => {
+        setPrivacyLogs([]);
+        toast('error', err?.payload?.error || err?.message || 'Could not load privacy access logs');
+      })
       .finally(() => setLoadingLogs(false));
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     loadAlerts();
@@ -305,6 +311,9 @@ export default function ComplianceRiskPage() {
         </div>
 
         <div className="card-body p-4">
+          <div className="mb-3">
+            <DateRangeFilter value={dateRange} onChange={setDateRange} ariaLabel="Filter compliance records by date" />
+          </div>
           {activeTab === 'monitoring' && (
             <div className="table-responsive">
               <table className="table table-hover align-middle mb-0 fs-13">
@@ -320,7 +329,7 @@ export default function ComplianceRiskPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {alerts.map((a) => (
+                  {alerts.filter((a) => inDateRange(a.detectedAt, dateRange)).map((a) => (
                     <tr key={a.id}>
                       <td>
                         <div className="d-flex align-items-center gap-2">
@@ -436,7 +445,7 @@ export default function ComplianceRiskPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {SAMPLE_FILINGS.map((f) => (
+                  {SAMPLE_FILINGS.filter((f) => inDateRange(f.date, dateRange)).map((f) => (
                     <tr key={f.id}>
                       <td className="font-monospace fw-bold text-dark">{f.id}</td>
                       <td className="text-dark fw-medium">{f.targetUser}</td>
@@ -559,7 +568,7 @@ export default function ComplianceRiskPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {privacyLogs.map((log: any) => (
+                      {privacyLogs.filter((log: any) => inDateRange(log.occurred_at || log.created_at, dateRange)).map((log: any) => (
                         <tr key={log.id}>
                           <td className="font-monospace fs-11 text-muted">{log.id?.slice(0, 10)}…</td>
                           <td className="fw-semibold text-dark">{log.actor_email || log.actor_id || 'Staff Officer'}</td>

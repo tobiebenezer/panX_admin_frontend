@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, listOf } from '@/lib/api';
 import { fmtMoney, fmtDate, qs, statusTone } from '@/lib/format';
 import { Card, CountUp, DataTable, EmptyState, Modal, PageHeader, Skeleton, StatusPill } from '@/components/ui';
+import { DateRangeFilter } from '@/components/DateRangeFilter';
+import { DateRange, EMPTY_DATE_RANGE, appendDateParams, inDateRange } from '@/lib/dateFilter';
 import { useToast } from '@/components/Toast';
 
 interface Tx {
@@ -42,6 +44,7 @@ export default function TransactionsPage() {
   const [all, setAll] = useState<Tx[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [statusFilter, setStatusFilter] = useState('');
+  const [dateRange, setDateRange] = useState<DateRange>(EMPTY_DATE_RANGE);
   const [search, setSearch] = useState(() => qs('q') || '');
   const [debounced, setDebounced] = useState(() => qs('q') || '');
   const [page, setPage] = useState(1);
@@ -67,6 +70,7 @@ export default function TransactionsPage() {
     const params = new URLSearchParams({ limit: '100' });
     if (debounced) params.set('q', debounced);
     if (statusFilter) params.set('status', statusFilter);
+    appendDateParams(params, dateRange);
     api
       .get(`/transactions?${params.toString()}`)
       .then((data) => {
@@ -81,11 +85,12 @@ export default function TransactionsPage() {
     return () => {
       alive = false;
     };
-  }, [debounced, statusFilter, toast]);
+  }, [debounced, statusFilter, dateRange, toast]);
 
   const filtered = useMemo(() => {
     let rows = all || [];
     if (statusFilter) rows = rows.filter((t) => String(t.status).toLowerCase() === statusFilter);
+    rows = rows.filter((t) => inDateRange(t.created_at, dateRange));
     if (debounced) {
       const q = debounced.toLowerCase();
       rows = rows.filter((t) =>
@@ -94,7 +99,7 @@ export default function TransactionsPage() {
       );
     }
     return rows;
-  }, [all, statusFilter, debounced]);
+  }, [all, statusFilter, debounced, dateRange]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -287,6 +292,14 @@ export default function TransactionsPage() {
               <option value="completed">Completed</option>
               <option value="failed">Failed</option>
             </select>
+            <DateRangeFilter
+              value={dateRange}
+              ariaLabel="Filter transactions by date"
+              onChange={(next) => {
+                setDateRange(next);
+                setPage(1);
+              }}
+            />
           </div>
         }
       >

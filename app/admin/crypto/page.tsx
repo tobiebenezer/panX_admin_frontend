@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { api, listOf } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { Card, DataTable, ErrorState, Modal, PageHeader, StatusPill } from '@/components/ui';
+import { DateRangeFilter } from '@/components/DateRangeFilter';
+import { DateRange, EMPTY_DATE_RANGE, inDateRange } from '@/lib/dateFilter';
 import { useToast } from '@/components/Toast';
 
 interface NetworkSummary {
@@ -115,6 +117,7 @@ export default function AdminCryptoPage() {
   const [searchUser, setSearchUser] = useState('');
   const [networkFilter, setNetworkFilter] = useState('');
   const [assetFilter, setAssetFilter] = useState('');
+  const [dateRange, setDateRange] = useState<DateRange>(EMPTY_DATE_RANGE);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
@@ -238,6 +241,7 @@ export default function AdminCryptoPage() {
   const filteredAddresses = addresses.filter((a) => {
     if (networkFilter && a.network !== networkFilter) return false;
     if (assetFilter && a.asset !== assetFilter) return false;
+    if (!inDateRange(a.generated_at, dateRange)) return false;
     if (searchUser.trim()) {
       const q = searchUser.toLowerCase();
       const match =
@@ -406,7 +410,8 @@ export default function AdminCryptoPage() {
               </div>
             </div>
 
-            <div className="d-flex gap-2">
+            <div className="d-flex gap-2 flex-wrap align-items-center">
+              <DateRangeFilter value={dateRange} onChange={setDateRange} ariaLabel="Filter crypto addresses by date" />
               <select
                 className="form-select form-select-sm"
                 value={networkFilter}

@@ -75,11 +75,16 @@ export default function AdminPricingPage() {
 
   const loadData = useCallback(() => {
     setLoading(true);
+    let firstErr: unknown = null;
+    const capture = (err: unknown) => {
+      if (!firstErr) firstErr = err;
+      return null;
+    };
     Promise.all([
-      api.get('/admin/rates').catch(() => null),
-      api.get('/admin/corridors/dashboard').catch(() => null),
-      api.get('/admin/config/price_sanity_bounds').catch(() => null),
-      api.get('/admin/config/fee_schedules').catch(() => null),
+      api.get('/admin/rates').catch(capture),
+      api.get('/admin/corridors/dashboard').catch(capture),
+      api.get('/admin/config/price_sanity_bounds').catch(capture),
+      api.get('/admin/config/fee_schedules').catch(capture),
     ])
       .then(([ratesRes, corridorRes, sanityRes, feeRes]) => {
         const rList = Array.isArray(ratesRes?.rates) ? ratesRes.rates : [];
@@ -91,7 +96,13 @@ export default function AdminPricingPage() {
         const sanityDrafts = sanityRes?.items || [];
         const feeDrafts = feeRes?.items || [];
         setDrafts([...sanityDrafts, ...feeDrafts]);
-        setError(null);
+        if (!ratesRes && !corridorRes && !sanityRes && !feeRes && firstErr) {
+          setError(firstErr);
+          const msg = (firstErr as any)?.payload?.error || (firstErr as any)?.message || 'Could not load pricing desk';
+          toast('error', msg);
+        } else {
+          setError(null);
+        }
       })
       .catch((err) => {
         setError(err);

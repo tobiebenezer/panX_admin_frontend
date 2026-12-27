@@ -1,37 +1,46 @@
 'use client';
 
-import { useCallback, useEffect, useState, useRef, FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { api, listOf } from '@/lib/api';
+import { api } from '@/lib/api';
 import { fmtDate, fmtMoney } from '@/lib/format';
-import { Card, DataTable, ErrorState, Modal, StatusPill } from '@/components/ui';
+import { Modal } from '@/components/ui';
+import { DateRangeFilter } from '@/components/DateRangeFilter';
+import { DateRange, EMPTY_DATE_RANGE, appendDateParams, hasDateRange, inDateRange } from '@/lib/dateFilter';
 import { useToast } from '@/components/Toast';
 import { MaskedField } from '@/components/admin/MaskedField';
 import { MakerCheckerModal, MakerCheckerAction } from '@/components/admin/MakerCheckerModal';
 import { InternalNotesDrawer } from '@/components/admin/InternalNotesDrawer';
 import { useUser } from '@/lib/auth';
-
 import { UserKycAnalyticsView } from '@/components/admin/users/UserKycAnalyticsView';
 
-type TabName = 'directory' | 'kyb_business' | 'review' | 'restricted' | 'analytics';
+type TabName = 'directory' | 'kyb_business' | 'restricted' | 'analytics';
+type ProfileTab = 'overview' | 'wallets' | 'holdings' | 'actions' | 'roles_permissions';
 
 const MOCK_SAMPLE_USERS = [
   {
     id: 'USR-9921',
     display_name: 'Chioma Okonjo',
+    full_name: 'Chioma Okonjo',
     email: 'chioma.okonjo@meridiancap.ng',
     phone_number: '+234 803 555 8891',
+    country_of_residence: 'NG',
     bvn: '22198471902',
     nin: '90128471923',
-    account_tier: 'tier_3',
+    account_tier: 'verified',
     status: 'active',
     is_business: true,
+    user_type: 'business',
     business_name: 'Meridian Capital Partners Ltd',
     rc_number: 'RC-1490218',
     investment_eligible: true,
+    mfa_configured: true,
+    active_sessions: 2,
+    roles: ['business_admin'],
     risk_disclosure_accepted_at: '2026-02-14T09:20:00Z',
     created_at: '2026-01-10T11:00:00Z',
+    last_login_at: '2026-12-26T16:40:00Z',
     wallets: [
       { currency: 'NGN', balance: 14500000.0, available: 14500000.0 },
       { currency: 'USD', balance: 84200.5, available: 84200.5 },
@@ -40,44 +49,104 @@ const MOCK_SAMPLE_USERS = [
       { symbol: 'MTNN', name: 'MTN Nigeria', shares: 5000, value_ngn: 1225000 },
       { symbol: 'AAPL', name: 'Apple Inc.', shares: 140, value_usd: 32200 },
     ],
+    kyc_history: [
+      { id: 'KYC-1042', status: 'approved', verification_level: 'verified', submitted_at: '2026-01-12T08:15:00Z', reviewed_at: '2026-01-13T14:22:00Z' },
+    ],
+    transactions: [
+      { id: 'TXN-90218', current_state: 'completed', input_amount: '5000', input_asset_or_currency: 'USD', output_amount: '7850000', output_currency: 'NGN', created_at: '2026-12-24T10:12:00Z' },
+    ],
   },
   {
     id: 'USR-4810',
     display_name: 'Babajide Adeleke',
+    full_name: 'Babajide Adeleke',
     email: 'babajide.adeleke@gmail.com',
     phone_number: '+234 802 111 4455',
+    country_of_residence: 'NG',
     bvn: '22881940192',
     nin: '88129031940',
-    account_tier: 'tier_2',
+    account_tier: 'basic',
     status: 'active',
     is_business: false,
+    user_type: 'individual',
     investment_eligible: true,
+    mfa_configured: false,
+    active_sessions: 1,
+    roles: ['customer'],
     risk_disclosure_accepted_at: '2026-03-01T14:15:00Z',
     created_at: '2026-02-15T08:30:00Z',
+    last_login_at: '2026-12-27T08:05:00Z',
     wallets: [
       { currency: 'NGN', balance: 820000.0, available: 820000.0 },
       { currency: 'USD', balance: 1450.0, available: 1450.0 },
     ],
     holdings: [{ symbol: 'TSLA', name: 'Tesla Inc.', shares: 8.5, value_usd: 1912.5 }],
+    kyc_history: [
+      { id: 'KYC-1091', status: 'approved', verification_level: 'basic', submitted_at: '2026-02-16T09:00:00Z', reviewed_at: '2026-02-16T11:40:00Z' },
+    ],
+    transactions: [],
   },
   {
     id: 'USR-1102',
     display_name: 'Kofi Mensah',
+    full_name: 'Kofi Mensah',
     email: 'kofi.mensah@fintechgh.com',
     phone_number: '+233 24 555 1290',
+    country_of_residence: 'GH',
     bvn: 'N/A (Ghanaian ID)',
     nin: 'GH-8819203',
-    account_tier: 'tier_1',
+    account_tier: 'unverified',
     status: 'suspended',
-    restriction_reason: 'Automated AML velocity trigger: Inbound $50,000 without Tier 3 documentation',
+    restriction_reason: 'Automated AML velocity trigger: Inbound $50,000 without enhanced documentation',
     restricted_by: 'Fatima Kyari (Compliance)',
     is_business: false,
+    user_type: 'individual',
     investment_eligible: false,
+    mfa_configured: false,
+    active_sessions: 0,
+    roles: ['customer'],
     created_at: '2026-03-20T10:00:00Z',
+    last_login_at: '2026-12-20T19:12:00Z',
     wallets: [{ currency: 'USD', balance: 50000.0, available: 0.0 }],
     holdings: [],
+    kyc_history: [],
+    transactions: [],
   },
 ];
+
+function tierLabel(tier?: string): string {
+  const t = String(tier || 'unverified').toLowerCase();
+  if (t === 'verified') return 'Verified';
+  if (t === 'basic') return 'Basic';
+  return 'Unverified';
+}
+
+function tierTone(tier?: string): string {
+  const t = String(tier || 'unverified').toLowerCase();
+  if (t === 'verified') return 'is-good';
+  if (t === 'basic') return 'is-info';
+  return 'is-warn';
+}
+
+function statusLabel(status?: string): string {
+  const s = String(status || 'active').toLowerCase();
+  if (s === 'suspended' || s === 'frozen') return 'Suspended';
+  if (s === 'closed') return 'Closed';
+  return 'Active';
+}
+
+function statusTone(status?: string): string {
+  const s = String(status || 'active').toLowerCase();
+  if (s === 'suspended' || s === 'frozen') return 'is-bad';
+  if (s === 'closed') return '';
+  return 'is-good';
+}
+
+function initialsOf(name?: string): string {
+  const parts = String(name || 'U').trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  return String(name || 'U').slice(0, 2).toUpperCase();
+}
 
 export default function AdminUsersPage() {
   const { toast } = useToast();
@@ -86,20 +155,31 @@ export default function AdminUsersPage() {
 
   const [tab, setTab] = useState<TabName>('directory');
   const [users, setUsers] = useState<any[]>([]);
+  const [totalCount, setTotalCount] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [tierFilter, setTierFilter] = useState('');
+  const [dateRange, setDateRange] = useState<DateRange>(EMPTY_DATE_RANGE);
 
-  // Selected User for 360 Profile View
+  // Selected user & 360 detail drawer
   const [activeUser, setActiveUser] = useState<any | null>(null);
-  const [activeProfileTab, setActiveProfileTab] = useState<'overview' | 'wallets' | 'holdings' | 'actions' | 'roles_permissions'>('overview');
+  const [activeProfileTab, setActiveProfileTab] = useState<ProfileTab>('overview');
+  const [detailLoading, setDetailLoading] = useState(false);
+  const detailReq = useRef(0);
 
   // Operation form states
-  const [tierForm, setTierForm] = useState({ tier: 'basic', reason: 'Verified via direct NIBSS BVN confirmation', refDoc: '' });
-  const [statusForm, setStatusForm] = useState({ status: 'active', reason: 'Account reviewed and verified by operations' });
+  const [tierForm, setTierForm] = useState({
+    tier: 'basic',
+    reason: 'Verified via direct NIBSS BVN confirmation',
+    refDoc: '',
+  });
+  const [statusForm, setStatusForm] = useState({
+    status: 'active',
+    reason: 'Account reviewed and verified by operations',
+  });
   const [actionLoading, setActionLoading] = useState(false);
 
-  // User Roles & Effective Permissions State
+  // User Roles & Effective Permissions
   const [userEffectivePerms, setUserEffectivePerms] = useState<{
     user_id: string;
     roles: string[];
@@ -117,44 +197,32 @@ export default function AdminUsersPage() {
   const [availableRoles, setAvailableRoles] = useState<any[]>([]);
   const [availablePermissions, setAvailablePermissions] = useState<any[]>([]);
 
-  // Assign / Revoke Role Modal
+  // Modals
   const [roleModal, setRoleModal] = useState<{
     isOpen: boolean;
     action: 'assign' | 'revoke';
     role: string;
     reason: string;
-  }>({
-    isOpen: false,
-    action: 'assign',
-    role: 'ops',
-    reason: '',
-  });
+  }>({ isOpen: false, action: 'assign', role: 'ops', reason: '' });
 
-  // Permission Override Modal
   const [overrideModal, setOverrideModal] = useState<{
     isOpen: boolean;
     permission: string;
     accessType: 'ALLOW' | 'DENY';
     reason: string;
-  }>({
-    isOpen: false,
-    permission: '',
-    accessType: 'ALLOW',
-    reason: '',
-  });
+  }>({ isOpen: false, permission: '', accessType: 'ALLOW', reason: '' });
 
-  // User Crypto Addresses State
+  // Crypto deposit addresses
   const [userCryptoAddresses, setUserCryptoAddresses] = useState<any[]>([]);
   const [loadingCryptoAddresses, setLoadingCryptoAddresses] = useState(false);
   const [allocateModal, setAllocateModal] = useState<{
     isOpen: boolean;
     asset: string;
     network: string;
-  }>({
-    isOpen: false,
-    asset: 'USDT',
-    network: 'TRC20',
-  });
+  }>({ isOpen: false, asset: 'USDT', network: 'TRC20' });
+
+  const [notesTarget, setNotesTarget] = useState<{ id: string; title: string } | null>(null);
+  const [makerCheckerAction, setMakerCheckerAction] = useState<MakerCheckerAction | null>(null);
 
   // Sync operation forms when activeUser changes
   useEffect(() => {
@@ -166,20 +234,27 @@ export default function AdminUsersPage() {
       });
       setStatusForm({
         status: activeUser.status || 'active',
-        reason: activeUser.restriction_reason || 'Routine compliance review',
+        reason: activeUser.restriction_reason || 'Account reviewed and verified by operations',
       });
     }
-  }, [activeUser]);
+  }, [activeUser?.id, activeUser?.account_tier, activeUser?.status]);
 
-  // Internal Notes Drawer
-  const [notesTarget, setNotesTarget] = useState<{ id: string; title: string } | null>(null);
-
-  // Maker-Checker Modal
-  const [makerCheckerAction, setMakerCheckerAction] = useState<MakerCheckerAction | null>(null);
+  // Close drawer with Escape key
+  useEffect(() => {
+    if (!activeUser) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !roleModal.isOpen && !overrideModal.isOpen && !allocateModal.isOpen) {
+        setActiveUser(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeUser, roleModal.isOpen, overrideModal.isOpen, allocateModal.isOpen]);
 
   const request = useRef(0);
   const [loadingUsers, setLoadingUsers] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+
   const loadUsers = useCallback(() => {
     const current = ++request.current;
     setLoadingUsers(true);
@@ -188,6 +263,7 @@ export default function AdminUsersPage() {
     if (searchQuery.trim()) params.set('q', searchQuery.trim());
     if (statusFilter) params.set('status', statusFilter);
     if (tierFilter) params.set('tier', tierFilter);
+    appendDateParams(params, dateRange);
 
     api
       .get(`/admin/users?${params.toString()}`)
@@ -200,11 +276,16 @@ export default function AdminUsersPage() {
           is_business: u.is_business !== undefined ? u.is_business : u.user_type === 'business',
           wallets: u.wallets || [],
           holdings: u.holdings || [],
+          kyc_history: u.kyc_history || [],
+          transactions: u.transactions || [],
         }));
-        if (items.length > 0) setUsers(items);
-        else {
+        if (items.length > 0) {
+          setUsers(items);
+          setTotalCount(typeof res.total === 'number' ? res.total : items.length);
+        } else {
           const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
           setUsers(allowMock ? MOCK_SAMPLE_USERS : []);
+          setTotalCount(allowMock ? MOCK_SAMPLE_USERS.length : 0);
         }
       })
       .catch((err: any) => {
@@ -212,19 +293,60 @@ export default function AdminUsersPage() {
         const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
         if (allowMock) {
           setUsers(MOCK_SAMPLE_USERS);
+          setTotalCount(MOCK_SAMPLE_USERS.length);
         } else {
           const msg = err?.payload?.error || err?.message || 'Could not load users directory';
           setUsers([]);
+          setTotalCount(null);
           setLoadError(msg);
           toast('error', msg);
         }
-      }).finally(() => { if (current === request.current) setLoadingUsers(false); });
-  }, [searchQuery, statusFilter, tierFilter, toast]);
+      })
+      .finally(() => {
+        if (current === request.current) setLoadingUsers(false);
+      });
+  }, [searchQuery, statusFilter, tierFilter, dateRange, toast]);
 
   useEffect(() => {
     const timer = window.setTimeout(loadUsers, searchQuery ? 250 : 0);
-    return () => { clearTimeout(timer); request.current++; };
+    return () => {
+      clearTimeout(timer);
+      request.current++;
+    };
   }, [loadUsers, searchQuery]);
+
+  // Hydrate full 360 profile from GET /v1/admin/users/{id} when drawer opens
+  const openUserDrawer = useCallback((u: any, initialTab: ProfileTab = 'overview') => {
+    setActiveUser(u);
+    setActiveProfileTab(initialTab);
+    const current = ++detailReq.current;
+    setDetailLoading(true);
+    api
+      .get(`/admin/users/${encodeURIComponent(u.id)}`)
+      .then((res: any) => {
+        if (current !== detailReq.current || !res || !res.id) return;
+        setActiveUser((prev: any) => {
+          if (!prev || prev.id !== res.id) return prev;
+          return {
+            ...prev,
+            ...res,
+            display_name: res.display_name || res.full_name || res.email || prev.display_name || 'User',
+            roles: Array.isArray(res.roles) ? res.roles : prev.roles || [],
+            is_business: res.is_business !== undefined ? res.is_business : res.user_type === 'business',
+            wallets: res.wallets || prev.wallets || [],
+            holdings: res.holdings || prev.holdings || [],
+            kyc_history: Array.isArray(res.kyc_history) ? res.kyc_history : [],
+            transactions: Array.isArray(res.transactions) ? res.transactions : [],
+          };
+        });
+      })
+      .catch(() => {
+        // Keep the row summary already shown in the drawer
+      })
+      .finally(() => {
+        if (current === detailReq.current) setDetailLoading(false);
+      });
+  }, []);
 
   // Load available roles and permissions catalogue
   useEffect(() => {
@@ -245,42 +367,44 @@ export default function AdminUsersPage() {
       .catch(() => {});
   }, []);
 
-  const loadUserPermissions = useCallback((userId: string) => {
-    setLoadingPerms(true);
-    api
-      .get(`/admin/rbac/users/${encodeURIComponent(userId)}/permissions`)
-      .then((res: any) => {
-        setUserEffectivePerms(res);
-      })
-      .catch(() => {
-        const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
-        if (allowMock) {
-          setUserEffectivePerms({
-            user_id: userId,
-            roles: activeUser?.roles || ['retail_customer'],
-            effective_permissions: ['transactions:read', 'wallets:fund', 'invest:trade'],
-            overrides: [],
-          });
-        } else {
-          setUserEffectivePerms(null);
-        }
-      })
-      .finally(() => setLoadingPerms(false));
-  }, [activeUser]);
+  const loadUserPermissions = useCallback(
+    (userId: string) => {
+      setLoadingPerms(true);
+      api
+        .get(`/admin/rbac/users/${encodeURIComponent(userId)}/permissions`)
+        .then((res: any) => {
+          setUserEffectivePerms(res);
+        })
+        .catch(() => {
+          const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+          if (allowMock) {
+            setUserEffectivePerms({
+              user_id: userId,
+              roles: activeUser?.roles || ['customer'],
+              effective_permissions: ['transaction:read', 'wallet:read', 'bills:read'],
+              overrides: [],
+            });
+          } else {
+            setUserEffectivePerms(null);
+          }
+        })
+        .finally(() => setLoadingPerms(false));
+    },
+    [activeUser?.roles]
+  );
 
   useEffect(() => {
     if (activeUser && activeProfileTab === 'roles_permissions') {
       loadUserPermissions(activeUser.id);
     }
-  }, [activeUser, activeProfileTab, loadUserPermissions]);
+  }, [activeUser?.id, activeProfileTab, loadUserPermissions]);
 
   const loadUserCryptoAddresses = useCallback((userId: string) => {
     setLoadingCryptoAddresses(true);
     api
       .get(`/admin/crypto/addresses?user_id=${encodeURIComponent(userId)}`)
       .then((res: any) => {
-        const items = res.addresses || res.items || [];
-        setUserCryptoAddresses(items);
+        setUserCryptoAddresses(res.addresses || res.items || []);
       })
       .catch(() => {
         setUserCryptoAddresses([]);
@@ -292,7 +416,7 @@ export default function AdminUsersPage() {
     if (activeUser && activeProfileTab === 'wallets') {
       loadUserCryptoAddresses(activeUser.id);
     }
-  }, [activeUser, activeProfileTab, loadUserCryptoAddresses]);
+  }, [activeUser?.id, activeProfileTab, loadUserCryptoAddresses]);
 
   const handleAllocateAddressSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -325,9 +449,9 @@ export default function AdminUsersPage() {
       });
       toast(
         'success',
-        res?.status === 'pending_review'
-          ? `Role ${roleModal.action} request submitted for maker-checker dual-control approval.`
-          : `Role ${roleModal.role} successfully ${roleModal.action === 'assign' ? 'assigned to' : 'revoked from'} user.`
+        res?.status === 'pending_review' || res?.status === 'pending'
+          ? `Role ${roleModal.action} request submitted for dual-control approval.`
+          : `Role ${roleModal.role} updated.`
       );
       setRoleModal((prev) => ({ ...prev, isOpen: false, reason: '' }));
       loadUserPermissions(activeUser.id);
@@ -360,9 +484,11 @@ export default function AdminUsersPage() {
 
   const handleRemoveOverride = async (permissionCode: string) => {
     if (!activeUser) return;
-    if (!confirm(`Are you sure you want to remove the permission override for ${permissionCode}?`)) return;
+    if (!confirm(`Remove the permission override for ${permissionCode}?`)) return;
     try {
-      await api.delete(`/admin/rbac/users/${encodeURIComponent(activeUser.id)}/overrides/${encodeURIComponent(permissionCode)}`);
+      await api.delete(
+        `/admin/rbac/users/${encodeURIComponent(activeUser.id)}/overrides/${encodeURIComponent(permissionCode)}`
+      );
       toast('success', `Permission override removed for ${permissionCode}`);
       loadUserPermissions(activeUser.id);
     } catch (err: any) {
@@ -372,12 +498,12 @@ export default function AdminUsersPage() {
 
   const handleLaunchImpersonation = (u: any) => {
     setImpersonatingUser(u);
-    toast('info', `Impersonation session initialized as ${u.display_name}. Persistent banner mounted.`);
+    toast('info', `Impersonation session initialized as ${u.display_name}.`);
     router.push('/');
   };
 
-  const handleMakerCheckerSubmit = ({ reason }: { reason: string }) => {
-    toast('success', `Submitted to Maker-Checker Queue (Ref #APPR-${Math.floor(1000 + Math.random() * 9000)})`);
+  const handleMakerCheckerSubmit = () => {
+    toast('success', `Submitted to approval queue (Ref #APPR-${Math.floor(1000 + Math.random() * 9000)})`);
   };
 
   const handleSaveTier = async (e: FormEvent) => {
@@ -395,12 +521,12 @@ export default function AdminUsersPage() {
         reason,
       });
       if (res?.id && res?.status && res.status !== 'approved') {
-        toast('success', `KYC tier override submitted for maker-checker approval (Ref ${res.id}).`);
+        toast('success', `Verification tier override submitted for approval (Ref ${res.id}).`);
       } else {
         const updated = { ...activeUser, account_tier: tierForm.tier };
         setActiveUser(updated);
         setUsers((prev) => prev.map((u) => (u.id === activeUser.id ? updated : u)));
-        toast('success', `Verification tier updated to ${tierForm.tier.toUpperCase().replace('_', ' ')}`);
+        toast('success', `Verification tier updated to ${tierLabel(tierForm.tier)}.`);
       }
     } catch (err: any) {
       toast('error', err?.payload?.error || err?.message || 'Failed to update tier');
@@ -414,19 +540,23 @@ export default function AdminUsersPage() {
     if (!activeUser) return;
     setActionLoading(true);
     try {
-      await api.post(`/admin/users/${activeUser.id}/status`, {
+      const res: any = await api.post(`/admin/users/${encodeURIComponent(activeUser.id)}/status`, {
         status: statusForm.status,
         reason: statusForm.reason,
       });
-      const updated = {
-        ...activeUser,
-        status: statusForm.status,
-        restriction_reason: statusForm.status !== 'active' ? statusForm.reason : undefined,
-        restricted_by: statusForm.status !== 'active' ? 'Operations Officer' : undefined,
-      };
-      setActiveUser(updated);
-      setUsers((prev) => prev.map((u) => (u.id === activeUser.id ? updated : u)));
-      toast('success', `Account status updated to ${statusForm.status.toUpperCase()}`);
+      if (res?.id && res?.status && res.status === 'pending') {
+        toast('success', `Account status change submitted for approval (Ref ${res.id}).`);
+      } else {
+        const updated = {
+          ...activeUser,
+          status: statusForm.status,
+          restriction_reason: statusForm.status !== 'active' ? statusForm.reason : undefined,
+          restricted_by: statusForm.status !== 'active' ? 'Operations' : undefined,
+        };
+        setActiveUser(updated);
+        setUsers((prev) => prev.map((u) => (u.id === activeUser.id ? updated : u)));
+        toast('success', `Account status updated to ${statusLabel(statusForm.status)}.`);
+      }
     } catch (err: any) {
       toast('error', err?.payload?.error || err?.message || 'Failed to update status');
     } finally {
@@ -439,7 +569,7 @@ export default function AdminUsersPage() {
     const updated = { ...activeUser, investment_eligible: eligible };
     setActiveUser(updated);
     setUsers((prev) => prev.map((u) => (u.id === activeUser.id ? updated : u)));
-    toast('success', `Equities custody trading ${eligible ? 'enabled' : 'restricted'} for customer`);
+    toast('success', `Equities trading ${eligible ? 'enabled' : 'restricted'} for customer.`);
   };
 
   const handleResetSessions = () => {
@@ -456,17 +586,13 @@ export default function AdminUsersPage() {
       ) || '';
     if (!reason.trim()) return;
     try {
-      const res: any = await api.post(
-        `/admin/users/${encodeURIComponent(activeUser.id)}/mfa/disable`,
-        { reason: reason.trim() }
-      );
+      const res: any = await api.post(`/admin/users/${encodeURIComponent(activeUser.id)}/mfa/disable`, {
+        reason: reason.trim(),
+      });
       const updated = { ...activeUser, mfa_configured: false };
       setActiveUser(updated);
       setUsers((prev) => prev.map((u) => (u.id === activeUser.id ? updated : u)));
-      toast(
-        'success',
-        `Authenticator app MFA disabled (${res?.removed_methods ?? 0} removed).`
-      );
+      toast('success', `Authenticator app MFA disabled (${res?.removed_methods ?? 0} removed).`);
     } catch (err) {
       toast('error', (err as Error).message || 'Could not disable 2FA');
     }
@@ -492,1024 +618,1025 @@ export default function AdminUsersPage() {
     }
   };
 
-  const filteredUsers = users.filter((u) => {
-    if (tab === 'kyb_business' && !u.is_business) return false;
-    if (tab === 'restricted' && u.status !== 'suspended' && u.status !== 'frozen') return false;
-    if (statusFilter && u.status !== statusFilter) return false;
-    if (tierFilter && u.account_tier !== tierFilter) return false;
-    if (searchQuery.trim()) {
-      const q = searchQuery.trim().toLowerCase();
-      return (
-        u.display_name?.toLowerCase().includes(q) ||
-        u.email?.toLowerCase().includes(q) ||
-        u.phone_number?.replaceAll(' ', '').includes(q.replaceAll(' ', '')) ||
-        u.id?.toLowerCase().includes(q)
-      );
+  // Pulse metrics derived from live loaded directory
+  const pulse = useMemo(() => {
+    let verified = 0;
+    let business = 0;
+    let restricted = 0;
+    for (const u of users) {
+      if (String(u.account_tier || '').toLowerCase() === 'verified') verified++;
+      if (u.is_business) business++;
+      if (u.status === 'suspended' || u.status === 'frozen') restricted++;
     }
-    return true;
-  });
+    return { total: totalCount ?? users.length, verified, business, restricted };
+  }, [users, totalCount]);
+
+  const filteredUsers = useMemo(() => {
+    return users.filter((u) => {
+      if (tab === 'kyb_business' && !u.is_business) return false;
+      if (tab === 'restricted' && u.status !== 'suspended' && u.status !== 'frozen') return false;
+      if (statusFilter && u.status !== statusFilter) return false;
+      if (tierFilter && u.account_tier !== tierFilter) return false;
+      if (!inDateRange(u.created_at, dateRange)) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.trim().toLowerCase();
+        return (
+          (u.display_name || '').toLowerCase().includes(q) ||
+          (u.email || '').toLowerCase().includes(q) ||
+          (u.phone_number || '').replaceAll(' ', '').includes(q.replaceAll(' ', '')) ||
+          (u.id || '').toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [users, tab, statusFilter, tierFilter, dateRange, searchQuery]);
+
+  const hasFilters = Boolean(searchQuery || tierFilter || statusFilter || hasDateRange(dateRange));
+
+  const resetFilters = () => {
+    setSearchQuery('');
+    setTierFilter('');
+    setStatusFilter('');
+    setDateRange(EMPTY_DATE_RANGE);
+  };
 
   return (
-    <div className="desk">
-      {/* Title */}
-      <div className="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
-        <div>
-          <h1 className="page-main-title">Customers</h1>
-        </div>
-
-        <div className="d-flex align-items-center gap-2">
-          <Link href="/admin/kyc" className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
-            <i className="ti ti-scan" /> Verification
+    <div className="customers-desk">
+      <header className="customers-head">
+        <h1>Customers</h1>
+        <div className="customers-head-actions">
+          <button
+            type="button"
+            className="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1"
+            onClick={loadUsers}
+            disabled={loadingUsers}
+          >
+            <i className="ti ti-refresh" aria-hidden="true" /> Refresh
+          </button>
+          <Link href="/admin/kyc" className="btn btn-primary btn-sm d-inline-flex align-items-center gap-1">
+            <i className="ti ti-scan" aria-hidden="true" /> Verification queue
           </Link>
         </div>
-      </div>
+      </header>
 
-      {/* Tabs */}
-      <div className="card border-0 shadow-sm rounded-3 mb-4">
-        <div className="card-header bg-white border-bottom p-0">
-          <ul className="nav nav-tabs nav-tabs-custom border-0 px-3">
-            <li className="nav-item">
-              <button
-                className={`nav-link py-3 fs-13 fw-semibold ${tab === 'directory' ? 'active text-primary' : 'text-muted'}`}
-                onClick={() => setTab('directory')}
-              >
-                All
-              </button>
-            </li>
-            <li className="nav-item">
-              <button
-                className={`nav-link py-3 fs-13 fw-semibold ${tab === 'kyb_business' ? 'active text-primary' : 'text-muted'}`}
-                onClick={() => setTab('kyb_business')}
-              >
-                Business
-              </button>
-            </li>
-            <li className="nav-item">
-              <button
-                className={`nav-link py-3 fs-13 fw-semibold ${tab === 'restricted' ? 'active text-danger' : 'text-muted'}`}
-                onClick={() => setTab('restricted')}
-              >
-                Restricted
-              </button>
-            </li>
-            <li className="nav-item">
-              <button
-                className={`nav-link py-3 fs-13 fw-semibold ${tab === 'analytics' ? 'active text-primary' : 'text-muted'}`}
-                onClick={() => setTab('analytics')}
-              >
-                Analytics
-              </button>
-            </li>
-          </ul>
-        </div>
+      {/* Deep Forest Customer Pulse Strip */}
+      <nav className="customers-pulse" aria-label="Customer overview">
+        <button
+          type="button"
+          className="customers-pulse-item"
+          aria-pressed={tab === 'directory' && !tierFilter && !statusFilter}
+          onClick={() => {
+            setTab('directory');
+            setTierFilter('');
+            setStatusFilter('');
+          }}
+        >
+          <span className="customers-pulse-label">Total customers</span>
+          <strong className="customers-pulse-value">{loadingUsers && users.length === 0 ? '...' : pulse.total}</strong>
+        </button>
+        <button
+          type="button"
+          className="customers-pulse-item"
+          aria-pressed={tab === 'directory' && tierFilter === 'verified'}
+          onClick={() => {
+            setTab('directory');
+            setTierFilter(tierFilter === 'verified' ? '' : 'verified');
+            setStatusFilter('');
+          }}
+        >
+          <span className="customers-pulse-label">Verified accounts</span>
+          <strong className="customers-pulse-value">{loadingUsers && users.length === 0 ? '...' : pulse.verified}</strong>
+        </button>
+        <button
+          type="button"
+          className="customers-pulse-item"
+          aria-pressed={tab === 'kyb_business'}
+          onClick={() => {
+            setTab(tab === 'kyb_business' ? 'directory' : 'kyb_business');
+            setTierFilter('');
+            setStatusFilter('');
+          }}
+        >
+          <span className="customers-pulse-label">Business accounts</span>
+          <strong className="customers-pulse-value">{loadingUsers && users.length === 0 ? '...' : pulse.business}</strong>
+        </button>
+        <button
+          type="button"
+          className="customers-pulse-item"
+          aria-pressed={tab === 'restricted'}
+          onClick={() => {
+            setTab(tab === 'restricted' ? 'directory' : 'restricted');
+            setTierFilter('');
+            setStatusFilter('');
+          }}
+        >
+          <span className="customers-pulse-label">Restricted</span>
+          <strong className="customers-pulse-value">{loadingUsers && users.length === 0 ? '...' : pulse.restricted}</strong>
+        </button>
+      </nav>
 
-        <div className="card-body p-4">
-          {tab === 'analytics' ? (
-            <UserKycAnalyticsView />
-          ) : (
-            <>
-              {/* Search & Filters */}
-              <div className="row g-2 mb-3">
-                <div className="col-md-5">
-              <div className="input-group input-group-sm">
-                <span className="input-group-text bg-light border-0">
-                  <i className="ti ti-search text-muted" />
-                </span>
+      {/* Main Customers Sheet */}
+      <section className="customers-sheet">
+        <div className="customers-bar">
+          <div className="customers-tabs" role="tablist" aria-label="Customer views">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'directory'}
+              className="customers-tab"
+              onClick={() => setTab('directory')}
+            >
+              All customers
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'kyb_business'}
+              className="customers-tab"
+              onClick={() => setTab('kyb_business')}
+            >
+              Business
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'restricted'}
+              className="customers-tab customers-tab-danger"
+              onClick={() => setTab('restricted')}
+            >
+              Restricted
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'analytics'}
+              className="customers-tab"
+              onClick={() => setTab('analytics')}
+            >
+              Analytics
+            </button>
+          </div>
+
+          {tab !== 'analytics' && (
+            <div className="customers-controls">
+              <div className="customers-search">
+                <i className="ti ti-search" aria-hidden="true" />
                 <input
-                  type="text"
-                  className="form-control bg-light border-0"
-                  aria-label="Search customers" placeholder="Search by email, name, or phone"
+                  type="search"
+                  aria-label="Search customers"
+                  placeholder="Search by email, name, or phone"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
               </div>
-            </div>
-            <div className="col-5 col-md-3">
               <select
-                className="form-select form-select-sm"
-                aria-label="Verification tier" value={tierFilter}
+                className="form-select customers-select"
+                aria-label="Verification tier"
+                value={tierFilter}
                 onChange={(e) => setTierFilter(e.target.value)}
               >
                 <option value="">All tiers</option>
                 <option value="unverified">Unverified</option>
-                <option value="basic">Basic (KYC Tier 1)</option>
-                <option value="verified">Verified (Full KYC / KYB)</option>
+                <option value="basic">Basic</option>
+                <option value="verified">Verified</option>
               </select>
-            </div>
-            <div className="col-5 col-md-2">
               <select
-                className="form-select form-select-sm"
-                aria-label="Account status" value={statusFilter}
+                className="form-select customers-select"
+                aria-label="Account status"
+                value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
               >
                 <option value="">All statuses</option>
                 <option value="active">Active</option>
                 <option value="suspended">Suspended</option>
               </select>
-            </div>
-            <div className="col-2 col-md-2 text-end">
-              <button title="Reset" aria-label="Reset" type="button" className="btn btn-sm btn-outline-secondary w-100" disabled={!searchQuery && !tierFilter && !statusFilter} onClick={() => { setSearchQuery(''); setTierFilter(''); setStatusFilter(''); }}>
-                <i className="ti ti-filter-off" />
-              </button>
-            </div>
-          </div>
-
-          {/* Table */}
-          {loadError && (
-            <div className="alert alert-danger d-flex align-items-center justify-content-between gap-2 mb-3 py-2 fs-13" role="alert">
-              <span>{loadError}</span>
-              <button type="button" className="btn btn-sm btn-outline-danger" onClick={loadUsers}>
-                Retry
-              </button>
+              <DateRangeFilter
+                value={dateRange}
+                ariaLabel="Filter customers by signup date"
+                onChange={setDateRange}
+              />
+              {hasFilters && (
+                <button type="button" className="btn btn-outline-secondary btn-sm" onClick={resetFilters}>
+                  Reset
+                </button>
+              )}
             </div>
           )}
-          <div className="table-responsive">
-            <table className="table stack-table table-hover align-middle mb-0 fs-13">
-              <thead className="table-light fs-12 text-muted">
-                <tr>
-                  <th>Customer</th>
-                  <th>Contact</th>
-                  <th>Tier</th>
-                  <th>Investments</th>
-                  <th>Status</th>
-                  <th className="text-end">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {!filteredUsers.length && <tr><td colSpan={6} className="text-center py-4" role="status">
-                  {loadingUsers ? 'Loading customers…' : 'No matching customers.'}
-                </td></tr>}
-                {filteredUsers.map((u) => {
-                  const uname = u.display_name || u.full_name || u.email || 'User';
-                  return (
-                  <tr key={u.id}>
-                    <td data-label="Customer">
-                      <div className="d-flex align-items-center gap-2">
-                        <div
-                          className="rounded-circle d-flex align-items-center justify-content-center fw-bold fs-12 text-white"
-                          style={{
-                            width: 34,
-                            height: 34,
-                            backgroundColor: u.is_business ? '#0E9F57' : '#2E90FA',
-                          }}
-                        >
-                          {uname.slice(0, 2).toUpperCase()}
-                        </div>
-                        <div>
-                          <div className="fw-bold text-dark">{uname}</div>
-                          <small className="text-muted font-monospace">{u.id}</small>
-                          {u.is_business && (
-                            <span className="badge bg-success-subtle text-success fs-10 ms-2 py-0">
-                              KYB Business
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </td>
+        </div>
 
-                    <td data-label="Contact">
-                      <div className="d-flex flex-column gap-1">
-                        <MaskedField
-                          label="Email"
-                          rawValue={u.email}
-                          fieldType="email"
-                          recordId={u.id}
-                        />
-                        <MaskedField
-                          label="Phone"
-                          rawValue={u.phone_number}
-                          fieldType="phone"
-                          recordId={u.id}
-                        />
-                      </div>
-                    </td>
+        {tab === 'analytics' ? (
+          <UserKycAnalyticsView />
+        ) : (
+          <>
+            {loadError && (
+              <div className="customers-error" role="alert">
+                <span>{loadError}</span>
+                <button type="button" className="btn btn-sm btn-outline-danger" onClick={loadUsers}>
+                  Retry
+                </button>
+              </div>
+            )}
 
-                    <td data-label="Tier">
-                      <span className="badge bg-light text-secondary border font-monospace fs-11">
-                        {(u.account_tier || 'unverified').toUpperCase().replace('_', ' ')}
-                      </span>
-                    </td>
-
-                    <td data-label="Investments">
-                      {u.investment_eligible ? (
-                        <span className="badge bg-success-subtle text-success fs-11">
-                          <i className="ti ti-check me-1" /> Eligible
-                        </span>
-                      ) : (
-                        <span className="badge bg-light text-muted border fs-11">
-                          Ineligible
-                        </span>
-                      )}
-                    </td>
-
-                    <td data-label="Status">
-                      <span
-                        className={`badge fs-11 ${
-                          u.status === 'active'
-                            ? 'bg-success-subtle text-success'
-                            : 'bg-danger-subtle text-danger'
-                        }`}
-                      >
-                        {(u.status || 'active').toUpperCase()}
-                      </span>
-                    </td>
-
-                    <td data-label="Actions" className="text-end">
-                      <div className="btn-group btn-group-sm">
-                        <button
-                          type="button"
-                          className="btn btn-outline-secondary"
-                          onClick={() => {
-                            setActiveUser(u);
-                            setActiveProfileTab('overview');
-                          }}
-                        >
-                          View
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-outline-secondary"
-                          title="Account Operations"
-                          onClick={() => {
-                            setActiveUser(u);
-                            setActiveProfileTab('actions');
-                          }}
-                        >
-                          Operations
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-outline-secondary"
-                          title="Open internal notes"
-                          onClick={() => setNotesTarget({ id: u.id, title: u.display_name })}
-                        >
-                          <i className="ti ti-notes" />
-                        </button>
-                      </div>
-                    </td>
+            <div className="customers-table-wrap">
+              <table className="customers-table">
+                <thead>
+                  <tr>
+                    <th>Customer</th>
+                    <th>Contact</th>
+                    <th>Verification</th>
+                    <th>Security</th>
+                    <th>Status</th>
+                    <th>Actions</th>
                   </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
-    </div>
-  </div>
+                </thead>
+                <tbody>
+                  {!filteredUsers.length ? (
+                    <tr>
+                      <td colSpan={6} className="customer-empty" role="status">
+                        {loadingUsers ? 'Loading customers...' : loadError ? 'Unable to display customers.' : 'No customers match your filters.'}
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredUsers.map((u) => {
+                      const uname = u.display_name || u.full_name || u.email || 'User';
+                      const isRestricted = u.status === 'suspended' || u.status === 'frozen';
+                      return (
+                        <tr key={u.id} onClick={() => openUserDrawer(u, 'overview')}>
+                          <td data-label="Customer">
+                            <div className="customer-cell-main">
+                              <div
+                                className={`customer-avatar ${
+                                  isRestricted ? 'is-restricted' : u.is_business ? 'is-business' : ''
+                                }`}
+                                aria-hidden="true"
+                              >
+                                {initialsOf(uname)}
+                              </div>
+                              <div>
+                                <div className="customer-name-line">
+                                  <span>{uname}</span>
+                                  {u.is_business && <span className="customer-kind">Business</span>}
+                                </div>
+                                <div className="customer-sub">{u.email || u.id}</div>
+                              </div>
+                            </div>
+                          </td>
 
-      {/* 360 Profile Modal Drawer */}
+                          <td data-label="Contact">
+                            <div>{u.phone_number || 'No phone on file'}</div>
+                            {u.country_of_residence && (
+                              <div className="customer-sub">{String(u.country_of_residence).toUpperCase()}</div>
+                            )}
+                          </td>
+
+                          <td data-label="Verification">
+                            <span className="customer-status">
+                              <span className={`customer-dot ${tierTone(u.account_tier)}`} aria-hidden="true" />
+                              {tierLabel(u.account_tier)}
+                            </span>
+                          </td>
+
+                          <td data-label="Security">
+                            <div>{u.mfa_configured ? 'MFA active' : 'No MFA'}</div>
+                            <div className="customer-sub">
+                              {typeof u.active_sessions === 'number'
+                                ? `${u.active_sessions} active session${u.active_sessions === 1 ? '' : 's'}`
+                                : 'Session status unavailable'}
+                            </div>
+                          </td>
+
+                          <td data-label="Status">
+                            <span className="customer-status">
+                              <span className={`customer-dot ${statusTone(u.status)}`} aria-hidden="true" />
+                              {statusLabel(u.status)}
+                            </span>
+                          </td>
+
+                          <td data-label="Actions" onClick={(e) => e.stopPropagation()}>
+                            <div className="customer-row-actions">
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-secondary"
+                                onClick={() => openUserDrawer(u, 'overview')}
+                              >
+                                Inspect
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-secondary"
+                                title="Internal notes"
+                                aria-label={`Notes for ${uname}`}
+                                onClick={() => setNotesTarget({ id: u.id, title: uname })}
+                              >
+                                <i className="ti ti-notes" aria-hidden="true" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
+
+      {/* 360 Customer Slide-Over Drawer */}
       {activeUser && (
         <div
-          className="modal fade show d-block"
-          tabIndex={-1}
-          style={{ backgroundColor: 'rgba(15, 23, 42, 0.7)', backdropFilter: 'blur(3px)', zIndex: 1060 }}
+          className="customer-drawer-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Customer profile for ${activeUser.display_name}`}
           onClick={() => setActiveUser(null)}
         >
-          <div
-            className="modal-dialog modal-xl modal-dialog-centered"
-            style={{ maxWidth: 900 }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="modal-content shadow-lg border-0 rounded-3 overflow-hidden">
-              {/* Header with Restriction Banner if applicable */}
-              {activeUser.status === 'suspended' && (
-                <div className="bg-danger text-white p-3 d-flex align-items-center justify-content-between">
-                  <div className="d-flex align-items-center gap-2">
-                    <i className="ti ti-alert-octagon fs-22" />
-                    <div>
-                      <strong className="fs-14">ACCOUNT RESTRICTED / FROZEN:</strong> {activeUser.restriction_reason}
-                      <div className="fs-12 text-white-50">Applied by: {activeUser.restricted_by}</div>
-                    </div>
-                  </div>
-                  <span className="badge bg-white text-danger fw-bold">SUSPENDED</span>
+          <aside className="customer-drawer" onClick={(e) => e.stopPropagation()}>
+            {(activeUser.status === 'suspended' || activeUser.status === 'frozen') && (
+              <div className="customer-drawer-alert">
+                <div>
+                  <strong>Account restricted:</strong>{' '}
+                  {activeUser.restriction_reason || 'Outflows and trading are currently paused.'}
                 </div>
-              )}
+                <span className="fw-semibold">Suspended</span>
+              </div>
+            )}
 
-              <div className="modal-header bg-light py-3 px-4 border-bottom d-flex align-items-center justify-content-between">
-                <div className="d-flex align-items-center gap-3">
-                  <div
-                    className="avatar-md rounded-circle bg-primary text-white d-flex align-items-center justify-content-center fw-bold fs-18"
-                    style={{ width: 44, height: 44 }}
-                  >
-                    {activeUser.display_name.slice(0, 2).toUpperCase()}
-                  </div>
-                  <div>
-                    <h5 className="modal-title fw-bold fs-16 text-dark m-0">
-                      {activeUser.display_name}
-                    </h5>
-                    <div className="d-flex align-items-center gap-2 fs-12 text-muted">
-                      <span className="font-monospace">{activeUser.id}</span>
-                      <span>·</span>
-                      <span className="badge bg-secondary-subtle text-dark font-monospace fs-10">
-                        {activeUser.account_tier.toUpperCase()}
-                      </span>
-                    </div>
-                  </div>
+            <header className="customer-drawer-head">
+              <div className="customer-drawer-id">
+                <div
+                  className={`customer-avatar ${
+                    activeUser.status === 'suspended' || activeUser.status === 'frozen'
+                      ? 'is-restricted'
+                      : activeUser.is_business
+                      ? 'is-business'
+                      : ''
+                  }`}
+                >
+                  {initialsOf(activeUser.display_name)}
                 </div>
-
-                <div className="d-flex align-items-center gap-2">
+                <div style={{ minWidth: 0 }}>
+                  <h2>{activeUser.display_name}</h2>
                   <button
                     type="button"
-                    className="btn btn-sm btn-outline-warning text-dark fw-semibold"
-                    onClick={() => handleLaunchImpersonation(activeUser)}
+                    className="customer-copy-id"
+                    title="Copy account ID"
+                    onClick={() => {
+                      navigator.clipboard.writeText(activeUser.id);
+                      toast('info', 'Account ID copied to clipboard.');
+                    }}
                   >
-                    Impersonate for Support
+                    <span>{activeUser.email || activeUser.id}</span>
+                    <i className="ti ti-copy" aria-hidden="true" />
                   </button>
-                  <button type="button" className="btn-close" onClick={() => setActiveUser(null)} />
                 </div>
               </div>
 
-              {/* Profile Navigation Tabs */}
-              <div className="px-4 border-bottom bg-white">
-                <ul className="nav nav-tabs border-0">
-                  <li className="nav-item">
-                    <button
-                      className={`nav-link py-2 fs-13 ${activeProfileTab === 'overview' ? 'active fw-bold' : ''}`}
-                      onClick={() => setActiveProfileTab('overview')}
-                    >
-                      360 Overview & Identity
-                    </button>
-                  </li>
-                  <li className="nav-item">
-                    <button
-                      className={`nav-link py-2 fs-13 ${activeProfileTab === 'wallets' ? 'active fw-bold' : ''}`}
-                      onClick={() => setActiveProfileTab('wallets')}
-                    >
-                      Wallets & Balances
-                    </button>
-                  </li>
-                  <li className="nav-item">
-                    <button
-                      className={`nav-link py-2 fs-13 ${activeProfileTab === 'holdings' ? 'active fw-bold' : ''}`}
-                      onClick={() => setActiveProfileTab('holdings')}
-                    >
-                      Investment Holdings
-                    </button>
-                  </li>
-                  <li className="nav-item">
-                    <button
-                      className={`nav-link py-2 fs-13 ${activeProfileTab === 'actions' ? 'active fw-bold text-success' : ''}`}
-                      onClick={() => setActiveProfileTab('actions')}
-                    >
-                      Account Operations
-                    </button>
-                  </li>
-                  <li className="nav-item">
-                    <button
-                      className={`nav-link py-2 fs-13 ${activeProfileTab === 'roles_permissions' ? 'active fw-bold text-primary' : ''}`}
-                      onClick={() => setActiveProfileTab('roles_permissions')}
-                    >
-                      Roles
-                    </button>
-                  </li>
-                </ul>
-              </div>
-
-              {/* Modal Body */}
-              <div className="modal-body p-4 fs-13 bg-light-subtle" style={{ maxHeight: 520, overflowY: 'auto' }}>
-                {activeProfileTab === 'overview' && (
-                  <div className="row g-3">
-                    <div className="col-md-6">
-                      <div className="card p-3 border-0 bg-white shadow-sm h-100">
-                        <h6 className="fw-bold fs-14 text-dark mb-3">Identity & Protected Attributes</h6>
-                        <div className="d-flex flex-column gap-2">
-                          <MaskedField label="Full Name" rawValue={activeUser.display_name} recordId={activeUser.id} />
-                          <MaskedField label="Email Address" rawValue={activeUser.email} fieldType="email" recordId={activeUser.id} />
-                          <MaskedField label="Mobile Phone" rawValue={activeUser.phone_number} fieldType="phone" recordId={activeUser.id} />
-                          <MaskedField label="BVN (Nigeria)" rawValue={activeUser.bvn} fieldType="bvn" recordId={activeUser.id} />
-                          <MaskedField label="NIN / National ID" rawValue={activeUser.nin} fieldType="nin" recordId={activeUser.id} />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="col-md-6">
-                      <div className="card p-3 border-0 bg-white shadow-sm h-100">
-                        <h6 className="fw-bold fs-14 text-dark mb-3">Investment Eligibility & Disclosure</h6>
-                        <div className="d-flex flex-column gap-2">
-                          <div className="d-flex justify-content-between">
-                            <span className="text-muted">Eligibility Status:</span>
-                            <span className={activeUser.investment_eligible ? 'text-success fw-bold' : 'text-danger fw-bold'}>
-                              {activeUser.investment_eligible ? 'ELIGIBLE TO TRADE' : 'BLOCKED (TIER 2 REQ)'}
-                            </span>
-                          </div>
-                          <div className="d-flex justify-content-between">
-                            <span className="text-muted">Risk Disclosure:</span>
-                            <span className="text-dark fw-medium">
-                              {activeUser.risk_disclosure_accepted_at ? `Signed on ${fmtDate(activeUser.risk_disclosure_accepted_at)}` : 'Not Signed'}
-                            </span>
-                          </div>
-                          <div className="d-flex justify-content-between">
-                            <span className="text-muted">Account Registered:</span>
-                            <span className="text-dark font-monospace">{fmtDate(activeUser.created_at)}</span>
-                          </div>
-                          {activeUser.is_business && (
-                            <div className="mt-2 pt-2 border-top">
-                              <span className="badge bg-success-subtle text-success fs-11 mb-1">Corporate KYB Record</span>
-                              <div><strong>Company:</strong> {activeUser.business_name}</div>
-                              <div><strong>CAC Registration:</strong> {activeUser.rc_number}</div>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {activeProfileTab === 'wallets' && (
-                  <div className="d-flex flex-column gap-3">
-                    <div className="card p-3 border-0 bg-white shadow-sm">
-                      <h6 className="fw-bold fs-14 text-dark mb-3">Ledger Wallet Balances</h6>
-                      <div className="table-responsive">
-                        <table className="table table-hover align-middle mb-0">
-                          <thead className="table-light fs-12">
-                            <tr>
-                              <th>Currency</th>
-                              <th>Current Balance</th>
-                              <th>Available Balance</th>
-                              <th>Locked In Orders</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {activeUser.wallets.map((w: any) => (
-                              <tr key={w.currency}>
-                                <td><span className="badge bg-light text-dark border font-monospace">{w.currency}</span></td>
-                                <td className="fw-bold text-dark">{fmtMoney(w.balance, w.currency)}</td>
-                                <td className="text-success fw-semibold">{fmtMoney(w.available, w.currency)}</td>
-                                <td className="text-muted font-monospace">{fmtMoney(w.balance - w.available, w.currency)}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-
-                    {/* Multi-Network Crypto Deposit Addresses Card */}
-                    <div className="card p-3 border-0 bg-white shadow-sm">
-                      <div className="d-flex justify-content-between align-items-center mb-3">
-                        <div>
-                          <h6 className="fw-bold fs-14 text-dark mb-1">
-                            <i className="ti ti-coin me-1 text-warning" /> Crypto Deposit Addresses (Multi-Network)
-                          </h6>
-                        </div>
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-outline-primary fs-12"
-                          onClick={() => setAllocateModal({ isOpen: true, asset: 'USDT', network: 'TRC20' })}
-                        >
-                          Allocate Network Address
-                        </button>
-                      </div>
-
-                      {loadingCryptoAddresses ? (
-                        <div className="p-4 text-center text-muted">
-                          <span className="spinner-border spinner-border-sm me-2" /> Loading allocated crypto addresses...
-                        </div>
-                      ) : userCryptoAddresses.length === 0 ? (
-                        <div className="p-3 text-center border border-dashed rounded bg-light-subtle">
-                          <p className="text-muted fs-12 mb-2">No deposit addresses</p>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-primary fs-12"
-                            onClick={() => setAllocateModal({ isOpen: true, asset: 'USDT', network: 'TRC20' })}
-                          >
-                            Allocate Deposit Address
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="table-responsive">
-                          <table className="table table-hover align-middle mb-0">
-                            <thead className="table-light fs-12">
-                              <tr>
-                                <th>Network</th>
-                                <th>Asset</th>
-                                <th>Deposit Address</th>
-                                <th>Custodian / Architecture</th>
-                                <th>Confirmations</th>
-                                <th>Status</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {userCryptoAddresses.map((addr: any) => (
-                                <tr key={addr.id || `${addr.network}-${addr.address}`}>
-                                  <td>
-                                    <span className="badge bg-dark font-monospace text-uppercase">{addr.network}</span>
-                                  </td>
-                                  <td>
-                                    <span className="badge bg-light text-dark border font-monospace">{addr.asset}</span>
-                                  </td>
-                                  <td>
-                                    <div className="d-flex align-items-center gap-2">
-                                      <span className="font-monospace fs-12 text-dark user-select-all">{addr.address}</span>
-                                      <button
-                                        type="button"
-                                        className="btn btn-outline-light text-muted btn-sm border-0 p-1"
-                                        title="Copy address"
-                                        onClick={() => {
-                                          navigator.clipboard.writeText(addr.address);
-                                          toast('info', 'Address copied to clipboard');
-                                        }}
-                                      >
-                                        <i className="ti ti-copy" />
-                                      </button>
-                                    </div>
-                                  </td>
-                                  <td>
-                                    <span className="badge bg-secondary-subtle text-secondary border fs-11">
-                                      {addr.provider || 'quidax_custody'} (Zero-Gas)
-                                    </span>
-                                  </td>
-                                  <td className="fs-12 text-muted font-monospace">
-                                    {addr.network === 'TRC20' ? '19 blocks' : addr.network === 'ERC20' ? '12 blocks' : addr.network === 'SOL' ? '1 block' : '2 blocks'}
-                                  </td>
-                                  <td>
-                                    <span className="badge bg-success-subtle text-success border border-success-subtle">
-                                      {addr.status || 'ACTIVE'}
-                                    </span>
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {activeProfileTab === 'holdings' && (
-                  <div className="card p-3 border-0 bg-white shadow-sm">
-                    <h6 className="fw-bold fs-14 text-dark mb-3">Equities & ETF Custody Portfolio</h6>
-                    {activeUser.holdings.length === 0 ? (
-                      <p className="text-muted fs-13 m-0">No open positions</p>
-                    ) : (
-                      <div className="table-responsive">
-                        <table className="table table-hover align-middle mb-0">
-                          <thead className="table-light fs-12">
-                            <tr>
-                              <th>Symbol</th>
-                              <th>Company</th>
-                              <th>Shares Held</th>
-                              <th>Market Value</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {activeUser.holdings.map((h: any) => (
-                              <tr key={h.symbol}>
-                                <td><span className="badge bg-primary font-monospace">{h.symbol}</span></td>
-                                <td className="fw-semibold text-dark">{h.name}</td>
-                                <td className="font-monospace">{h.shares}</td>
-                                <td className="fw-bold text-success">
-                                  {h.value_ngn ? fmtMoney(h.value_ngn, 'NGN') : fmtMoney(h.value_usd, 'USD')}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {activeProfileTab === 'actions' && (
-                  <div className="row g-3">
-                    {/* Tier Override */}
-                    <div className="col-md-6">
-                      <div className="card p-3 border-0 bg-white shadow-sm h-100">
-                        <h6 className="fw-bold fs-14 text-dark mb-2">
-                          <i className="ti ti-id me-1 text-success" /> Verification Tier Override
-                        </h6>
-                        <p className="text-muted fs-12 mb-3">
-                          Current Tier: <strong className="text-dark font-monospace">{activeUser.account_tier?.toUpperCase()}</strong>
-                        </p>
-                        <form onSubmit={handleSaveTier}>
-                          <div className="mb-2">
-                            <label className="form-label fs-12 fw-medium text-dark">Target Verification Tier</label>
-                            <select
-                              className="form-select form-select-sm"
-                              value={tierForm.tier}
-                              onChange={(e) => setTierForm({ ...tierForm, tier: e.target.value })}
-                            >
-                              <option value="unverified">Unverified</option>
-                              <option value="basic">Basic — Standard (KYC Tier 1)</option>
-                              <option value="verified">Verified — Enhanced / KYB</option>
-                            </select>
-                          </div>
-                          <div className="mb-2">
-                            <label className="form-label fs-12 fw-medium text-dark">Verification Audit Reason</label>
-                            <select
-                              className="form-select form-select-sm"
-                              value={tierForm.reason}
-                              onChange={(e) => setTierForm({ ...tierForm, reason: e.target.value })}
-                            >
-                              <option value="Verified via direct NIBSS BVN confirmation">Verified via direct NIBSS BVN confirmation</option>
-                              <option value="CAC certified true corporate documents reviewed">CAC certified true corporate documents reviewed</option>
-                              <option value="Utility bill physical address inspection completed">Utility bill physical address inspection completed</option>
-                              <option value="High Net Worth Individual (HNWI) documentation verified">HNWI source of wealth verified</option>
-                            </select>
-                          </div>
-                          <div className="mb-3">
-                            <label className="form-label fs-12 fw-medium text-dark">Document Reference / Ticket ID</label>
-                            <input
-                              type="text"
-                              className="form-control form-control-sm"
-                              placeholder="e.g. CAC-RC-1490218 or DOC-88192"
-                              value={tierForm.refDoc}
-                              onChange={(e) => setTierForm({ ...tierForm, refDoc: e.target.value })}
-                            />
-                          </div>
-                          <button
-                            type="submit"
-                            disabled={actionLoading}
-                            className="btn btn-sm btn-primary w-100"
-                          >
-                            Apply Tier Change
-                          </button>
-                        </form>
-                      </div>
-                    </div>
-
-                    {/* Account Status / Restriction */}
-                    <div className="col-md-6">
-                      <div className="card p-3 border-0 bg-white shadow-sm h-100">
-                        <h6 className="fw-bold fs-14 text-dark mb-2">
-                          <i className="ti ti-shield-lock me-1 text-danger" /> Manage Account Restrictions
-                        </h6>
-                        <p className="text-muted fs-12 mb-3">
-                          Current Status: <strong className="text-dark font-monospace">{activeUser.status?.toUpperCase()}</strong>
-                        </p>
-                        <form onSubmit={handleSaveStatus}>
-                          <div className="mb-2">
-                            <label className="form-label fs-12 fw-medium text-dark">Account Status</label>
-                            <select
-                              className="form-select form-select-sm"
-                              value={statusForm.status}
-                              onChange={(e) => setStatusForm({ ...statusForm, status: e.target.value })}
-                            >
-                              <option value="active">Active (Full access)</option>
-                              <option value="suspended">Suspended / Frozen (Zero outflows)</option>
-                            </select>
-                          </div>
-                          <div className="mb-3">
-                            <label className="form-label fs-12 fw-medium text-dark">Operational Reason</label>
-                            <select
-                              className="form-select form-select-sm"
-                              value={statusForm.reason}
-                              onChange={(e) => setStatusForm({ ...statusForm, reason: e.target.value })}
-                            >
-                              <option value="Account reviewed and verified by operations">Routine review / restrictions lifted</option>
-                              <option value="Automated AML velocity trigger: High value inflow mismatch">AML velocity trigger mismatch</option>
-                              <option value="Suspected Account Takeover (ATO) report">Suspected Account Takeover (ATO)</option>
-                              <option value="Bank / Paystack chargeback fraud notice">Bank / Paystack chargeback fraud notice</option>
-                              <option value="Regulatory / Court Order (CBN/SEC/EFCC directive)">Regulatory / Court Order (CBN/SEC/EFCC)</option>
-                              <option value="Customer voluntary self-exclusion lock">Customer voluntary self-exclusion</option>
-                            </select>
-                          </div>
-                          <button
-                            type="submit"
-                            disabled={actionLoading}
-                            className={`btn btn-sm w-100 ${statusForm.status === 'active' ? 'btn-outline-success' : 'btn-outline-danger'}`}
-                          >
-                            Update Status & Restrictions
-                          </button>
-                        </form>
-                      </div>
-                    </div>
-
-                    {/* Custody Trading Permissions */}
-                    <div className="col-md-6">
-                      <div className="card p-3 border-0 bg-white shadow-sm h-100">
-                        <h6 className="fw-bold fs-14 text-dark mb-2">
-                          <i className="ti ti-chart-arrows me-1 text-primary" /> Equities Trading Permissions
-                        </h6>
-                        <p className="text-muted fs-12 mb-3">
-                          Trading Status: <strong className="text-dark">{activeUser.investment_eligible ? 'Enabled' : 'Restricted'}</strong>
-                        </p>
-                        <div className="d-flex flex-column gap-3">
-                          <div className="d-flex align-items-center justify-content-between p-2 bg-light rounded">
-                            <div>
-                              <div className="fw-semibold fs-13">Stock & ETF Execution</div>
-                              <small className="text-muted">Allow order submission to NGX / omnibus broker</small>
-                            </div>
-                            <button
-                              type="button"
-                              className={`btn btn-sm ${activeUser.investment_eligible ? 'btn-outline-danger' : 'btn-success'}`}
-                              onClick={() => handleToggleTrading(!activeUser.investment_eligible)}
-                            >
-                              {activeUser.investment_eligible ? 'Disable Trading' : 'Enable Trading'}
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Security & Access Controls */}
-                    <div className="col-md-6">
-                      <div className="card p-3 border-0 bg-white shadow-sm h-100">
-                        <h6 className="fw-bold fs-14 text-dark mb-2">
-                          <i className="ti ti-key me-1 text-warning" /> Security & Access Controls
-                        </h6>
-                        <div className="d-flex flex-column gap-2">
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-secondary text-start d-flex align-items-center justify-content-between"
-                            onClick={handleResetSessions}
-                          >
-                            <span><i className="ti ti-logout me-1" /> Terminate Active Sessions</span>
-                            <span className="badge bg-light text-muted border">All Devices</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-secondary text-start d-flex align-items-center justify-content-between"
-                            onClick={handleReset2FA}
-                          >
-                            <span><i className="ti ti-shield-x me-1" /> Reset Two-Factor Auth (2FA)</span>
-                            <span className="badge bg-light text-muted border">SMS Challenge</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-secondary text-start d-flex align-items-center justify-content-between"
-                            onClick={handleSendPasswordReset}
-                          >
-                            <span><i className="ti ti-mail-forward me-1" /> Dispatch Password Reset</span>
-                            <span className="badge bg-light text-muted border">Email Link</span>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {activeProfileTab === 'roles_permissions' && (
-                  <div className="d-flex flex-column gap-3">
-                    {/* Assigned Roles Card */}
-                    <div className="card p-3 border-0 bg-white shadow-sm">
-                      <div className="d-flex align-items-center justify-content-between mb-3">
-                        <div>
-                          <h6 className="fw-bold fs-14 text-dark mb-1">
-                            <i className="ti ti-badge me-1 text-primary" /> Assigned Roles
-                          </h6>
-                          <small className="text-muted">
-                            Role changes require a second approver.
-                          </small>
-                        </div>
-                        <div className="d-flex gap-2">
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-primary"
-                            onClick={() => setRoleModal({ isOpen: true, action: 'assign', role: 'ops', reason: '' })}
-                          >
-                            Assign Role
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-danger"
-                            onClick={() => setRoleModal({ isOpen: true, action: 'revoke', role: (userEffectivePerms?.roles?.[0] || 'ops'), reason: '' })}
-                          >
-                            Revoke Role
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="d-flex flex-wrap gap-2">
-                        {loadingPerms ? (
-                          <div className="text-muted fs-12 py-2">
-                            <i className="ti ti-loader rotate me-1" /> Loading roles and authorities...
-                          </div>
-                        ) : (userEffectivePerms?.roles && userEffectivePerms.roles.length > 0) ? (
-                          userEffectivePerms.roles.map((r) => (
-                            <span key={r} className="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fs-12 d-inline-flex align-items-center gap-1">
-                              <i className="ti ti-shield-check" />
-                              <strong className="text-uppercase">{r.replace('_', ' ')}</strong>
-                            </span>
-                          ))
-                        ) : (
-                          <div className="p-3 bg-light rounded text-muted fs-12 w-100">
-                            Default customer permissions
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Effective Permissions Matrix */}
-                    <div className="card p-3 border-0 bg-white shadow-sm">
-                      <div className="d-flex align-items-center justify-content-between mb-2">
-                        <div>
-                          <h6 className="fw-bold fs-14 text-dark mb-1">
-                            <i className="ti ti-key me-1 text-success" /> Effective Permissions Matrix
-                          </h6>
-                          <small className="text-muted">
-                            Real-time permissions computed from assigned roles and explicit ALLOW/DENY micro-overrides.
-                          </small>
-                        </div>
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-outline-secondary"
-                          onClick={() => activeUser && loadUserPermissions(activeUser.id)}
-                        >
-                          Refresh
-                        </button>
-                      </div>
-
-                      {loadingPerms ? (
-                        <div className="text-muted fs-12 py-3 text-center">
-                          <i className="ti ti-loader rotate me-1" /> Evaluating RBAC matrix from backend engine...
-                        </div>
-                      ) : (
-                        <div className="row g-2 mt-1">
-                          {(availablePermissions.length > 0 ? availablePermissions : [
-                            { code: 'transactions:read', group_name: 'Core Ledger & Payouts', description: 'View transaction details and states' },
-                            { code: 'transactions:intervene', group_name: 'Core Ledger & Payouts', description: 'Force complete or cancel transactions' },
-                            { code: 'transactions:refund', group_name: 'Core Ledger & Payouts', description: 'Execute customer refunds' },
-                            { code: 'kyc:approve_tier', group_name: 'Compliance & AML', description: 'Approve customer verification tier overrides' },
-                            { code: 'compliance:aml_triage', group_name: 'Compliance & AML', description: 'Clear screening hits' },
-                            { code: 'treasury:view_reserves', group_name: 'Treasury & Markets', description: 'Inspect banking balances and reserves' },
-                            { code: 'pricing:adjust_spreads', group_name: 'Treasury & Markets', description: 'Modify corridor price sanity thresholds' },
-                            { code: 'equities:halt_market', group_name: 'Securities & Custody', description: 'Freeze security trading' },
-                            { code: 'equities:distribute_dividends', group_name: 'Securities & Custody', description: 'Disburse dividend batches' },
-                            { code: 'providers:failover_route', group_name: 'Engineering & Infrastructure', description: 'Reroute active payout providers' },
-                            { code: 'killswitch:activate', group_name: 'Engineering & Infrastructure', description: 'Activate emergency kill switch' },
-                            { code: 'roles:manage', group_name: 'System Administration', description: 'Assign or revoke user roles' },
-                          ]).map((perm: any) => {
-                            const isGranted = (userEffectivePerms?.effective_permissions || []).includes(perm.code);
-                            const override = (userEffectivePerms?.overrides || []).find((o) => o.permission_code === perm.code);
-
-                            let badgeClass = 'bg-light text-muted border';
-                            let label = 'NOT GRANTED';
-                            let icon = 'ti-circle-x';
-
-                            if (override) {
-                              if (override.access_type === 'ALLOW') {
-                                badgeClass = 'bg-info-subtle text-info border border-info-subtle';
-                                label = 'OVERRIDE ALLOW';
-                                icon = 'ti-circle-plus';
-                              } else {
-                                badgeClass = 'bg-danger-subtle text-danger border border-danger-subtle';
-                                label = 'OVERRIDE DENY';
-                                icon = 'ti-ban';
-                              }
-                            } else if (isGranted) {
-                              badgeClass = 'bg-success-subtle text-success border border-success-subtle';
-                              label = 'ROLE GRANTED';
-                              icon = 'ti-circle-check';
-                            }
-
-                            return (
-                              <div key={perm.code} className="col-md-6 col-lg-4">
-                                <div className="p-2 border rounded bg-white h-100 d-flex flex-column justify-content-between">
-                                  <div>
-                                    <div className="d-flex align-items-center justify-content-between mb-1">
-                                      <code className="text-dark fs-12 fw-bold">{perm.code}</code>
-                                      <span className={`badge ${badgeClass} fs-10 font-monospace`}>
-                                        <i className={`ti ${icon} me-1`} />
-                                        {label}
-                                      </span>
-                                    </div>
-                                    <small className="text-muted fs-11 d-block mb-1">
-                                      {perm.description || perm.group_name || 'Permission action'}
-                                    </small>
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Custom User Permission Overrides */}
-                    <div className="card p-3 border-0 bg-white shadow-sm">
-                      <div className="d-flex align-items-center justify-content-between mb-3">
-                        <div>
-                          <h6 className="fw-bold fs-14 text-dark mb-1">
-                            <i className="ti ti-adjustments-alt me-1 text-warning" /> Custom Micro-Permission Overrides
-                          </h6>
-                          <small className="text-muted">
-                            Explicit ALLOW or DENY overrides assigned specifically to this user (preempts inherited role permissions).
-                          </small>
-                        </div>
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-outline-primary"
-                          onClick={() => setOverrideModal({ isOpen: true, permission: 'transactions:intervene', accessType: 'ALLOW', reason: '' })}
-                        >
-                          Add Permission Override
-                        </button>
-                      </div>
-
-                      {userEffectivePerms?.overrides && userEffectivePerms.overrides.length > 0 ? (
-                        <div className="table-responsive">
-                          <table className="table table-sm align-middle fs-12 mb-0">
-                            <thead className="table-light">
-                              <tr>
-                                <th>Permission</th>
-                                <th>Access</th>
-                                <th>Justification Reason</th>
-                                <th>Created</th>
-                                <th className="text-end">Action</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {userEffectivePerms.overrides.map((ov) => (
-                                <tr key={ov.id || ov.permission_code}>
-                                  <td>
-                                    <code className="fw-bold text-dark">{ov.permission_code}</code>
-                                  </td>
-                                  <td>
-                                    <span
-                                      className={`badge ${
-                                        ov.access_type === 'ALLOW'
-                                          ? 'bg-success-subtle text-success border border-success-subtle'
-                                          : 'bg-danger-subtle text-danger border border-danger-subtle'
-                                      }`}
-                                    >
-                                      {ov.access_type}
-                                    </span>
-                                  </td>
-                                  <td className="text-muted">{ov.reason}</td>
-                                  <td className="text-muted font-monospace">{ov.created_at ? fmtDate(ov.created_at) : '—'}</td>
-                                  <td className="text-end">
-                                    <button
-                                      type="button"
-                                      className="btn btn-link text-danger p-0 fs-12"
-                                      onClick={() => handleRemoveOverride(ov.permission_code)}
-                                    >
-                                      Remove
-                                    </button>
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      ) : (
-                        <div className="p-3 bg-light rounded text-center text-muted fs-12">
-                          No active micro-permission overrides on this account. Permissions strictly mirror assigned roles.
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="modal-footer bg-light py-3 px-4 border-top d-flex justify-content-between">
+              <div className="d-flex align-items-center gap-2">
                 <button
                   type="button"
                   className="btn btn-sm btn-outline-secondary"
-                  onClick={() => setNotesTarget({ id: activeUser.id, title: activeUser.display_name })}
+                  onClick={() => handleLaunchImpersonation(activeUser)}
                 >
-                  Notes & Hand-Over
+                  Impersonate
                 </button>
-                <button type="button" className="btn btn-sm btn-primary" onClick={() => setActiveUser(null)}>
-                  Close 360 View
+                <button
+                  type="button"
+                  className="customer-drawer-close"
+                  aria-label="Close customer profile"
+                  onClick={() => setActiveUser(null)}
+                >
+                  <i className="ti ti-x" aria-hidden="true" />
                 </button>
               </div>
+            </header>
+
+            <nav className="customer-drawer-tabs" role="tablist" aria-label="Customer details">
+              {(
+                [
+                  ['overview', 'Overview'],
+                  ['wallets', 'Wallets & crypto'],
+                  ['holdings', 'Holdings'],
+                  ['actions', 'Operations'],
+                  ['roles_permissions', 'Roles & access'],
+                ] as Array<[ProfileTab, string]>
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeProfileTab === key}
+                  onClick={() => setActiveProfileTab(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </nav>
+
+            <div className="customer-drawer-body">
+              {activeProfileTab === 'overview' && (
+                <>
+                  <section className="customer-section">
+                    <div className="customer-section-head">
+                      <h3>Identity and account standing</h3>
+                      {detailLoading && <span className="customer-sub">Updating profile...</span>}
+                    </div>
+                    <div className="customer-kv-grid">
+                      <dl className="customer-kv">
+                        <div>
+                          <dt>Full name</dt>
+                          <dd>{activeUser.full_name || activeUser.display_name}</dd>
+                        </div>
+                        <div>
+                          <dt>Email</dt>
+                          <dd>{activeUser.email || 'Not provided'}</dd>
+                        </div>
+                        <div>
+                          <dt>Phone</dt>
+                          <dd>{activeUser.phone_number || 'Not provided'}</dd>
+                        </div>
+                        <div>
+                          <dt>Account type</dt>
+                          <dd>{activeUser.is_business ? 'Business' : 'Individual'}</dd>
+                        </div>
+                        <div>
+                          <dt>Country</dt>
+                          <dd>{activeUser.country_of_residence || 'Not set'}</dd>
+                        </div>
+                        <div>
+                          <dt>Registered</dt>
+                          <dd>{activeUser.created_at ? fmtDate(activeUser.created_at) : 'Unknown'}</dd>
+                        </div>
+                      </dl>
+
+                      <dl className="customer-kv">
+                        <div>
+                          <dt>Verification tier</dt>
+                          <dd>
+                            <span className="customer-status">
+                              <span className={`customer-dot ${tierTone(activeUser.account_tier)}`} aria-hidden="true" />
+                              {tierLabel(activeUser.account_tier)}
+                            </span>
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Account status</dt>
+                          <dd>
+                            <span className="customer-status">
+                              <span className={`customer-dot ${statusTone(activeUser.status)}`} aria-hidden="true" />
+                              {statusLabel(activeUser.status)}
+                            </span>
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Authenticator MFA</dt>
+                          <dd>{activeUser.mfa_configured ? 'Configured' : 'Not configured'}</dd>
+                        </div>
+                        <div>
+                          <dt>Active sessions</dt>
+                          <dd>{typeof activeUser.active_sessions === 'number' ? activeUser.active_sessions : 'Unknown'}</dd>
+                        </div>
+                        <div>
+                          <dt>Last login</dt>
+                          <dd>{activeUser.last_login_at ? fmtDate(activeUser.last_login_at) : 'Never'}</dd>
+                        </div>
+                        <div>
+                          <dt>Equities trading</dt>
+                          <dd>{activeUser.investment_eligible ? 'Eligible' : 'Restricted'}</dd>
+                        </div>
+                      </dl>
+                    </div>
+                  </section>
+
+                  {(activeUser.bvn || activeUser.nin || activeUser.is_business) && (
+                    <section className="customer-section">
+                      <div className="customer-section-head">
+                        <h3>Protected records</h3>
+                      </div>
+                      <div className="d-flex flex-column gap-2">
+                        {activeUser.bvn && (
+                          <MaskedField label="BVN (Nigeria)" rawValue={activeUser.bvn} fieldType="bvn" recordId={activeUser.id} />
+                        )}
+                        {activeUser.nin && (
+                          <MaskedField label="NIN / National ID" rawValue={activeUser.nin} fieldType="nin" recordId={activeUser.id} />
+                        )}
+                        {activeUser.is_business && activeUser.business_name && (
+                          <div className="pt-2 border-top customer-sub">
+                            <strong>Company:</strong> {activeUser.business_name}
+                            {activeUser.rc_number ? ` (RC: ${activeUser.rc_number})` : ''}
+                          </div>
+                        )}
+                      </div>
+                    </section>
+                  )}
+
+                  <section className="customer-section">
+                    <div className="customer-section-head">
+                      <h3>Verification history</h3>
+                    </div>
+                    {activeUser.kyc_history?.length > 0 ? (
+                      <table className="customer-inline-table">
+                        <thead>
+                          <tr>
+                            <th>Level</th>
+                            <th>Status</th>
+                            <th>Submitted</th>
+                            <th>Reviewed</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {activeUser.kyc_history.map((k: any) => (
+                            <tr key={k.id}>
+                              <td>{tierLabel(k.verification_level)}</td>
+                              <td>{k.status}</td>
+                              <td>{k.submitted_at ? fmtDate(k.submitted_at) : 'Pending'}</td>
+                              <td>{k.reviewed_at ? fmtDate(k.reviewed_at) : 'Awaiting review'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    ) : (
+                      <div className="customer-drawer-empty">No verification submissions recorded yet.</div>
+                    )}
+                  </section>
+
+                  <section className="customer-section">
+                    <div className="customer-section-head">
+                      <h3>Recent transactions</h3>
+                    </div>
+                    {activeUser.transactions?.length > 0 ? (
+                      <table className="customer-inline-table">
+                        <thead>
+                          <tr>
+                            <th>Flow</th>
+                            <th>State</th>
+                            <th>Date</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {activeUser.transactions.map((t: any) => (
+                            <tr key={t.id}>
+                              <td className="fw-semibold">
+                                {t.input_amount} {t.input_asset_or_currency} to {t.output_amount} {t.output_currency}
+                              </td>
+                              <td>{String(t.current_state || '').replaceAll('_', ' ')}</td>
+                              <td className="customer-sub">{t.created_at ? fmtDate(t.created_at) : ''}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    ) : (
+                      <div className="customer-drawer-empty">No recent transactions on this account.</div>
+                    )}
+                  </section>
+                </>
+              )}
+
+              {activeProfileTab === 'wallets' && (
+                <>
+                  <section className="customer-section">
+                    <div className="customer-section-head">
+                      <h3>Fiat wallet balances</h3>
+                    </div>
+                    {activeUser.wallets?.length > 0 ? (
+                      <table className="customer-inline-table">
+                        <thead>
+                          <tr>
+                            <th>Currency</th>
+                            <th>Balance</th>
+                            <th>Available</th>
+                            <th>Reserved</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {activeUser.wallets.map((w: any) => (
+                            <tr key={w.currency}>
+                              <td className="fw-semibold">{w.currency}</td>
+                              <td className="fw-semibold">{fmtMoney(w.balance, w.currency)}</td>
+                              <td>{fmtMoney(w.available, w.currency)}</td>
+                              <td className="customer-sub">{fmtMoney(w.balance - w.available, w.currency)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    ) : (
+                      <div className="customer-drawer-empty">No wallet balances loaded for this account.</div>
+                    )}
+                  </section>
+
+                  <section className="customer-section">
+                    <div className="customer-section-head">
+                      <h3>Crypto deposit addresses</h3>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        onClick={() => setAllocateModal({ isOpen: true, asset: 'USDT', network: 'TRC20' })}
+                      >
+                        Allocate address
+                      </button>
+                    </div>
+
+                    {loadingCryptoAddresses ? (
+                      <div className="customer-drawer-empty">Loading deposit addresses...</div>
+                    ) : userCryptoAddresses.length === 0 ? (
+                      <div className="customer-drawer-empty">
+                        No crypto deposit addresses allocated for this customer yet.
+                      </div>
+                    ) : (
+                      <table className="customer-inline-table">
+                        <thead>
+                          <tr>
+                            <th>Asset</th>
+                            <th>Network</th>
+                            <th>Address</th>
+                            <th>Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {userCryptoAddresses.map((addr: any) => (
+                            <tr key={addr.id || `${addr.network}-${addr.address}`}>
+                              <td className="fw-semibold">{addr.asset}</td>
+                              <td>{addr.network}</td>
+                              <td>
+                                <button
+                                  type="button"
+                                  className="customer-copy-id"
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(addr.address);
+                                    toast('info', 'Address copied to clipboard.');
+                                  }}
+                                >
+                                  <span>{addr.address}</span>
+                                  <i className="ti ti-copy" aria-hidden="true" />
+                                </button>
+                              </td>
+                              <td>{addr.is_active === false ? 'Inactive' : 'Active'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </section>
+                </>
+              )}
+
+              {activeProfileTab === 'holdings' && (
+                <section className="customer-section">
+                  <div className="customer-section-head">
+                    <h3>Equities and ETF holdings</h3>
+                  </div>
+                  {activeUser.holdings?.length > 0 ? (
+                    <table className="customer-inline-table">
+                      <thead>
+                        <tr>
+                          <th>Symbol</th>
+                          <th>Company</th>
+                          <th>Shares</th>
+                          <th>Market value</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {activeUser.holdings.map((h: any) => (
+                          <tr key={h.symbol}>
+                            <td className="fw-semibold">{h.symbol}</td>
+                            <td>{h.name}</td>
+                            <td>{h.shares}</td>
+                            <td className="fw-semibold">
+                              {h.value_ngn ? fmtMoney(h.value_ngn, 'NGN') : fmtMoney(h.value_usd, 'USD')}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  ) : (
+                    <div className="customer-drawer-empty">No open custody positions on this account.</div>
+                  )}
+                </section>
+              )}
+
+              {activeProfileTab === 'actions' && (
+                <div className="customer-ops-grid">
+                  <section className="customer-op-block">
+                    <h3>Verification tier override</h3>
+                    <p className="customer-op-desc">
+                      Current tier: {tierLabel(activeUser.account_tier)}. Requires approval before taking effect.
+                    </p>
+                    <form onSubmit={handleSaveTier} className="d-flex flex-column gap-2">
+                      <div>
+                        <label className="form-label mb-1">Target tier</label>
+                        <select
+                          className="form-select form-select-sm"
+                          value={tierForm.tier}
+                          onChange={(e) => setTierForm({ ...tierForm, tier: e.target.value })}
+                        >
+                          <option value="unverified">Unverified</option>
+                          <option value="basic">Basic (KYC Tier 1)</option>
+                          <option value="verified">Verified (Full KYC / KYB)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="form-label mb-1">Audit reason</label>
+                        <select
+                          className="form-select form-select-sm"
+                          value={tierForm.reason}
+                          onChange={(e) => setTierForm({ ...tierForm, reason: e.target.value })}
+                        >
+                          <option value="Verified via direct NIBSS BVN confirmation">Verified via direct NIBSS BVN confirmation</option>
+                          <option value="CAC certified true corporate documents reviewed">CAC corporate documents reviewed</option>
+                          <option value="Utility bill physical address inspection completed">Address verification completed</option>
+                          <option value="High Net Worth Individual (HNWI) documentation verified">Source of wealth documentation verified</option>
+                        </select>
+                      </div>
+                      <button type="submit" disabled={actionLoading} className="btn btn-sm btn-primary mt-1">
+                        Submit tier override
+                      </button>
+                    </form>
+                  </section>
+
+                  <section className="customer-op-block">
+                    <h3>Account status</h3>
+                    <p className="customer-op-desc">
+                      Current status: {statusLabel(activeUser.status)}. Suspending pauses all outbound activity.
+                    </p>
+                    <form onSubmit={handleSaveStatus} className="d-flex flex-column gap-2">
+                      <div>
+                        <label className="form-label mb-1">Target status</label>
+                        <select
+                          className="form-select form-select-sm"
+                          value={statusForm.status}
+                          onChange={(e) => setStatusForm({ ...statusForm, status: e.target.value })}
+                        >
+                          <option value="active">Active (full access)</option>
+                          <option value="suspended">Suspended (freeze outflows)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="form-label mb-1">Reason</label>
+                        <select
+                          className="form-select form-select-sm"
+                          value={statusForm.reason}
+                          onChange={(e) => setStatusForm({ ...statusForm, reason: e.target.value })}
+                        >
+                          <option value="Account reviewed and verified by operations">Routine review or restrictions lifted</option>
+                          <option value="Automated AML velocity trigger: High value inflow mismatch">AML velocity trigger mismatch</option>
+                          <option value="Suspected Account Takeover (ATO) report">Suspected account takeover</option>
+                          <option value="Bank / Paystack chargeback fraud notice">Chargeback or fraud notice</option>
+                          <option value="Regulatory / Court Order (CBN/SEC/EFCC directive)">Regulatory or court order</option>
+                          <option value="Customer voluntary self-exclusion lock">Voluntary self-exclusion</option>
+                        </select>
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={actionLoading}
+                        className={`btn btn-sm mt-1 ${statusForm.status === 'active' ? 'btn-outline-success' : 'btn-outline-danger'}`}
+                      >
+                        Update account status
+                      </button>
+                    </form>
+                  </section>
+
+                  <section className="customer-op-block">
+                    <h3>Equities trading access</h3>
+                    <p className="customer-op-desc">
+                      Controls order submission to local NGX and international brokers.
+                    </p>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${activeUser.investment_eligible ? 'btn-outline-danger' : 'btn-primary'}`}
+                      onClick={() => handleToggleTrading(!activeUser.investment_eligible)}
+                    >
+                      {activeUser.investment_eligible ? 'Disable trading' : 'Enable trading'}
+                    </button>
+                  </section>
+
+                  <section className="customer-op-block">
+                    <h3>Security controls</h3>
+                    <p className="customer-op-desc">
+                      Manage active device sessions, authenticator MFA, and account recovery.
+                    </p>
+                    <div className="d-flex flex-column gap-2">
+                      <button type="button" className="btn btn-sm btn-outline-secondary text-start" onClick={handleResetSessions}>
+                        Terminate active sessions
+                      </button>
+                      <button type="button" className="btn btn-sm btn-outline-secondary text-start" onClick={handleReset2FA}>
+                        Disable authenticator app (2FA)
+                      </button>
+                      <button type="button" className="btn btn-sm btn-outline-secondary text-start" onClick={handleSendPasswordReset}>
+                        Set temporary password
+                      </button>
+                    </div>
+                  </section>
+                </div>
+              )}
+
+              {activeProfileTab === 'roles_permissions' && (
+                <>
+                  <section className="customer-section">
+                    <div className="customer-section-head">
+                      <h3>Assigned roles</h3>
+                      <div className="d-flex gap-2">
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          onClick={() => setRoleModal({ isOpen: true, action: 'assign', role: 'ops', reason: '' })}
+                        >
+                          Assign role
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-danger"
+                          onClick={() =>
+                            setRoleModal({
+                              isOpen: true,
+                              action: 'revoke',
+                              role: userEffectivePerms?.roles?.[0] || 'ops',
+                              reason: '',
+                            })
+                          }
+                        >
+                          Revoke role
+                        </button>
+                      </div>
+                    </div>
+                    {loadingPerms ? (
+                      <div className="customer-sub">Loading roles and permissions...</div>
+                    ) : userEffectivePerms?.roles?.length ? (
+                      <div className="d-flex flex-wrap gap-3">
+                        {userEffectivePerms.roles.map((r) => (
+                          <span key={r} className="customer-status">
+                            <span className="customer-dot is-good" aria-hidden="true" />
+                            {r.replaceAll('_', ' ')}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="customer-drawer-empty">Default customer role permissions apply.</div>
+                    )}
+                  </section>
+
+                  <section className="customer-section">
+                    <div className="customer-section-head">
+                      <h3>Effective permissions</h3>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-secondary"
+                        onClick={() => activeUser && loadUserPermissions(activeUser.id)}
+                      >
+                        Refresh
+                      </button>
+                    </div>
+                    {loadingPerms ? (
+                      <div className="customer-sub">Evaluating permissions...</div>
+                    ) : (
+                      <div className="customer-perm-grid">
+                        {(availablePermissions.length > 0
+                          ? availablePermissions
+                          : [
+                              { code: 'transaction:read', description: 'View transaction details and states' },
+                              { code: 'users:read', description: 'View customer directory' },
+                              { code: 'users:manage', description: 'Manage user accounts' },
+                              { code: 'audit:read', description: 'Read audit logs' },
+                            ]
+                        ).map((perm: any) => {
+                          const isGranted = (userEffectivePerms?.effective_permissions || []).includes(perm.code);
+                          const override = (userEffectivePerms?.overrides || []).find((o) => o.permission_code === perm.code);
+
+                          let stateClass = 'is-none';
+                          let label = 'Not granted';
+                          if (override) {
+                            if (override.access_type === 'ALLOW') {
+                              stateClass = 'is-allow';
+                              label = 'Override allow';
+                            } else {
+                              stateClass = 'is-deny';
+                              label = 'Override deny';
+                            }
+                          } else if (isGranted) {
+                            stateClass = 'is-granted';
+                            label = 'Granted';
+                          }
+
+                          return (
+                            <div key={perm.code} className="customer-perm-row">
+                              <div>
+                                <div className="customer-perm-code">{perm.code}</div>
+                                <div className="customer-perm-desc">{perm.description || perm.group_name || ''}</div>
+                              </div>
+                              <span className={`customer-perm-state ${stateClass}`}>{label}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+
+                  <section className="customer-section">
+                    <div className="customer-section-head">
+                      <h3>Permission overrides</h3>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-secondary"
+                        onClick={() =>
+                          setOverrideModal({ isOpen: true, permission: '', accessType: 'ALLOW', reason: '' })
+                        }
+                      >
+                        Add override
+                      </button>
+                    </div>
+                    {userEffectivePerms?.overrides?.length ? (
+                      <table className="customer-inline-table">
+                        <thead>
+                          <tr>
+                            <th>Permission</th>
+                            <th>Access</th>
+                            <th>Reason</th>
+                            <th></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {userEffectivePerms.overrides.map((ov) => (
+                            <tr key={ov.id || ov.permission_code}>
+                              <td className="fw-semibold">{ov.permission_code}</td>
+                              <td>{ov.access_type}</td>
+                              <td className="customer-sub">{ov.reason}</td>
+                              <td className="text-end">
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-link text-danger p-0"
+                                  onClick={() => handleRemoveOverride(ov.permission_code)}
+                                >
+                                  Remove
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    ) : (
+                      <div className="customer-drawer-empty">No explicit overrides set for this account.</div>
+                    )}
+                  </section>
+                </>
+              )}
             </div>
-          </div>
+
+            <footer className="customer-drawer-foot">
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-secondary"
+                onClick={() => setNotesTarget({ id: activeUser.id, title: activeUser.display_name })}
+              >
+                Internal notes
+              </button>
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => setActiveUser(null)}>
+                Done
+              </button>
+            </footer>
+          </aside>
         </div>
       )}
 
       {/* Role Assignment Modal */}
       <Modal
         open={roleModal.isOpen}
-        title={`${roleModal.action === 'assign' ? 'Assign' : 'Revoke'} Administrative Role`}
+        title={`${roleModal.action === 'assign' ? 'Assign' : 'Revoke'} role`}
         onClose={() => setRoleModal({ ...roleModal, isOpen: false })}
       >
         <form onSubmit={handleRoleChangeSubmit}>
           <div className="mb-3">
-            <label className="form-label fs-13 fw-semibold text-dark">Target Role</label>
+            <label className="form-label">Target role</label>
             <select
               className="form-select form-select-sm"
               value={roleModal.role}
               onChange={(e) => setRoleModal({ ...roleModal, role: e.target.value })}
             >
-              {(availableRoles.length > 0 ? availableRoles : [
-                { name: 'ops' },
-                { name: 'compliance' },
-                { name: 'superadmin' },
-                { name: 'business_admin' },
-                { name: 'customer' },
-              ]).map((r: any) => (
+              {(availableRoles.length > 0
+                ? availableRoles
+                : [
+                    { name: 'ops' },
+                    { name: 'compliance' },
+                    { name: 'superadmin' },
+                    { name: 'business_admin' },
+                    { name: 'customer' },
+                  ]
+              ).map((r: any) => (
                 <option key={r.name || r.code} value={r.name || r.code}>
-                  {(r.name || r.code).toUpperCase().replace('_', ' ')}
+                  {String(r.name || r.code).replaceAll('_', ' ')}
                 </option>
               ))}
             </select>
           </div>
           <div className="mb-3">
-            <label className="form-label fs-13 fw-semibold text-dark">Operational Justification (Audit Trail)</label>
+            <label className="form-label">Audit justification</label>
             <textarea
               required
               rows={3}
               className="form-control form-control-sm"
-              placeholder="e.g. Promoted to Compliance Officer Desk; authorized by MLRO approval memo."
+              placeholder="Explain why this role change is requested."
               value={roleModal.reason}
               onChange={(e) => setRoleModal({ ...roleModal, reason: e.target.value })}
             />
-          </div>
-          <div className="alert alert-warning py-2 fs-12 mb-3">
-            <i className="ti ti-shield-alert me-1" />
-            <strong>Dual-Control Requirement:</strong> Role adjustments will be dispatched to the Maker-Checker quorum for secondary confirmation.
           </div>
           <div className="d-flex justify-content-end gap-2">
             <button
@@ -1524,7 +1651,7 @@ export default function AdminUsersPage() {
               disabled={actionLoading || !roleModal.reason.trim()}
               className={`btn btn-sm ${roleModal.action === 'assign' ? 'btn-primary' : 'btn-danger'}`}
             >
-              {actionLoading ? 'Submitting...' : `${roleModal.action === 'assign' ? 'Submit Role Assignment' : 'Submit Role Revocation'}`}
+              {actionLoading ? 'Submitting...' : roleModal.action === 'assign' ? 'Submit assignment' : 'Submit revocation'}
             </button>
           </div>
         </form>
@@ -1533,30 +1660,20 @@ export default function AdminUsersPage() {
       {/* Permission Override Modal */}
       <Modal
         open={overrideModal.isOpen}
-        title="Set Micro-Permission Override"
+        title="Add permission override"
         onClose={() => setOverrideModal({ ...overrideModal, isOpen: false })}
       >
         <form onSubmit={handleSetOverrideSubmit}>
           <div className="mb-3">
-            <label className="form-label fs-13 fw-semibold text-dark">Permission Code</label>
+            <label className="form-label">Permission code</label>
             <select
               required
               className="form-select form-select-sm"
               value={overrideModal.permission}
               onChange={(e) => setOverrideModal({ ...overrideModal, permission: e.target.value })}
             >
-              <option value="">Select a permission...</option>
-              {(availablePermissions.length > 0 ? availablePermissions : [
-                { code: 'transactions:intervene' },
-                { code: 'transactions:refund' },
-                { code: 'kyc:approve_tier' },
-                { code: 'compliance:aml_triage' },
-                { code: 'treasury:view_reserves' },
-                { code: 'pricing:adjust_spreads' },
-                { code: 'equities:halt_market' },
-                { code: 'providers:failover_route' },
-                { code: 'killswitch:activate' },
-              ]).map((p: any) => (
+              <option value="">Select a permission</option>
+              {availablePermissions.map((p: any) => (
                 <option key={p.code} value={p.code}>
                   {p.code} ({p.description || p.group_name || 'Action'})
                 </option>
@@ -1564,23 +1681,23 @@ export default function AdminUsersPage() {
             </select>
           </div>
           <div className="mb-3">
-            <label className="form-label fs-13 fw-semibold text-dark">Access Policy</label>
+            <label className="form-label">Access policy</label>
             <select
               className="form-select form-select-sm"
               value={overrideModal.accessType}
               onChange={(e) => setOverrideModal({ ...overrideModal, accessType: e.target.value as 'ALLOW' | 'DENY' })}
             >
-              <option value="ALLOW">ALLOW (Grant this specific capability)</option>
-              <option value="DENY">DENY (Explicitly block even if inherited from role)</option>
+              <option value="ALLOW">Allow (grant this permission)</option>
+              <option value="DENY">Deny (block even if granted by role)</option>
             </select>
           </div>
           <div className="mb-3">
-            <label className="form-label fs-13 fw-semibold text-dark">Compliance Reason</label>
+            <label className="form-label">Reason</label>
             <textarea
               required
               rows={3}
               className="form-control form-control-sm"
-              placeholder="e.g. Granted temporary market-halt privilege for incident triage."
+              placeholder="Explain the operational reason for this override."
               value={overrideModal.reason}
               onChange={(e) => setOverrideModal({ ...overrideModal, reason: e.target.value })}
             />
@@ -1598,7 +1715,7 @@ export default function AdminUsersPage() {
               disabled={actionLoading || !overrideModal.permission || !overrideModal.reason.trim()}
               className="btn btn-sm btn-primary"
             >
-              {actionLoading ? 'Saving...' : 'Apply Permission Override'}
+              {actionLoading ? 'Saving...' : 'Save override'}
             </button>
           </div>
         </form>
@@ -1607,17 +1724,12 @@ export default function AdminUsersPage() {
       {/* Allocate Crypto Deposit Address Modal */}
       <Modal
         open={allocateModal.isOpen}
-        title={`Allocate Dedicated Deposit Address — ${activeUser?.display_name || 'User'}`}
+        title={`Allocate deposit address (${activeUser?.display_name || 'Customer'})`}
         onClose={() => setAllocateModal({ ...allocateModal, isOpen: false })}
       >
         <form onSubmit={handleAllocateAddressSubmit}>
-          <div className="alert alert-info py-2 px-3 fs-12 mb-3">
-            <i className="ti ti-info-circle me-1" />
-            Allocates a deterministic omnibus deposit address from <strong>Quidax Custody</strong>.
-            Zero-gas setup: deposits sweep directly to offramp fiat / FX corridor under 2 minutes.
-          </div>
           <div className="mb-3">
-            <label className="form-label fs-13 fw-semibold text-dark">Blockchain Network</label>
+            <label className="form-label">Blockchain network</label>
             <select
               className="form-select form-select-sm"
               value={allocateModal.network}
@@ -1629,14 +1741,14 @@ export default function AdminUsersPage() {
                 setAllocateModal({ ...allocateModal, network: net, asset: defaultAsset });
               }}
             >
-              <option value="TRC20">TRC20 (Tron) — 19 Confirmations</option>
-              <option value="ERC20">ERC20 (Ethereum) — 12 Confirmations</option>
-              <option value="SOL">SOL (Solana) — 1 Confirmation</option>
-              <option value="BTC">BTC (Bitcoin) — 2 Confirmations</option>
+              <option value="TRC20">TRC20 (Tron, 19 confirmations)</option>
+              <option value="ERC20">ERC20 (Ethereum, 12 confirmations)</option>
+              <option value="SOL">SOL (Solana, 1 confirmation)</option>
+              <option value="BTC">BTC (Bitcoin, 2 confirmations)</option>
             </select>
           </div>
           <div className="mb-3">
-            <label className="form-label fs-13 fw-semibold text-dark">Settlement Asset</label>
+            <label className="form-label">Settlement asset</label>
             <select
               className="form-select form-select-sm"
               value={allocateModal.asset}
@@ -1659,20 +1771,16 @@ export default function AdminUsersPage() {
               )}
             </select>
           </div>
-          <div className="p-2 border rounded bg-light-subtle fs-12 mb-3 text-muted">
-            <div className="d-flex justify-content-between mb-1">
-              <span>Custodian Provider:</span>
-              <strong className="text-dark">Quidax Custody</strong>
+          <dl className="customer-kv mb-3">
+            <div>
+              <dt>Custodian</dt>
+              <dd>Quidax Custody</dd>
             </div>
-            <div className="d-flex justify-content-between mb-1">
-              <span>Gas Policy:</span>
-              <span className="badge bg-success-subtle text-success">Zero Gas Balance Managed</span>
+            <div>
+              <dt>Settlement path</dt>
+              <dd>Auto-conversion to FX corridor</dd>
             </div>
-            <div className="d-flex justify-content-between">
-              <span>Target Corridor:</span>
-              <span className="text-dark">Auto-Conversion $\rightarrow$ FX Corridor</span>
-            </div>
-          </div>
+          </dl>
           <div className="d-flex justify-content-end gap-2">
             <button
               type="button"
@@ -1681,18 +1789,13 @@ export default function AdminUsersPage() {
             >
               Cancel
             </button>
-            <button
-              type="submit"
-              disabled={actionLoading}
-              className="btn btn-sm btn-primary"
-            >
-              {actionLoading ? 'Allocating...' : 'Allocate Address'}
+            <button type="submit" disabled={actionLoading} className="btn btn-sm btn-primary">
+              {actionLoading ? 'Allocating...' : 'Allocate address'}
             </button>
           </div>
         </form>
       </Modal>
 
-      {/* Dual Approval Modal */}
       <MakerCheckerModal
         isOpen={Boolean(makerCheckerAction)}
         action={makerCheckerAction}
@@ -1700,7 +1803,6 @@ export default function AdminUsersPage() {
         onSubmitForApproval={handleMakerCheckerSubmit}
       />
 
-      {/* Internal Notes Drawer */}
       {notesTarget && (
         <InternalNotesDrawer
           isOpen={true}

@@ -70,8 +70,11 @@ export default function AdminProvidersPage() {
     api
       .get('/admin/providers/calls?limit=25')
       .then((data) => setCallsRows(listOf(data, 'calls', 'items')))
-      .catch(() => setCallsRows([]));
-  }, []);
+      .catch((err) => {
+        setCallsRows([]);
+        toast('error', err?.payload?.error || err?.message || 'Could not load provider calls');
+      });
+  }, [toast]);
 
   const loadFailovers = useCallback(
     (quiet?: boolean) => {
@@ -140,7 +143,10 @@ export default function AdminProvidersPage() {
     api
       .get('/admin/chains/events?limit=25')
       .then((data) => setChainEvents(listOf(data, 'events', 'items')))
-      .catch(() => setChainEvents([]));
+      .catch((err) => {
+        setChainEvents([]);
+        toast('error', err?.payload?.error || err?.message || 'Could not load chain events');
+      });
   }, [toast]);
 
   const loadReorgs = useCallback(() => {

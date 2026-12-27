@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { api, listOf } from '@/lib/api';
 import { fmtMoney, fmtDate } from '@/lib/format';
 import { Card, DataTable, EmptyState, ErrorState, Modal, OtpInput, PageHeader, Skeleton, StatusPill } from '@/components/ui';
+import { DateRangeFilter } from '@/components/DateRangeFilter';
+import { DateRange, EMPTY_DATE_RANGE, inDateRange } from '@/lib/dateFilter';
 import { useToast } from '@/components/Toast';
 
 type Row = Record<string, any>;
@@ -23,6 +25,7 @@ export default function WalletsView() {
   const [wallets, setWallets] = useState<Row[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [billItems, setBillItems] = useState<Row[] | null>(null);
+  const [billDates, setBillDates] = useState<DateRange>(EMPTY_DATE_RANGE);
   const [statement, setStatement] = useState<{ currency: unknown; rows: Row[] } | null>(null);
   const [withdraw, setWithdraw] = useState<WithdrawState | null>(null);
   const [optInOpen, setOptInOpen] = useState(false);
@@ -359,10 +362,11 @@ export default function WalletsView() {
 
       {/* Bill Payments Card */}
       <div className="card shadow-sm border-0 mb-4">
-        <div className="card-header border-0 justify-content-between d-flex align-items-center pb-2">
+        <div className="card-header border-0 justify-content-between d-flex align-items-center flex-wrap gap-2 pb-2">
           <div>
             <h4 className="card-title fs-15 fw-semibold mb-0">Bill payments</h4>
           </div>
+          <DateRangeFilter value={billDates} onChange={setBillDates} ariaLabel="Filter wallet bill payments by date" />
           <Link href="/bills" className="btn btn-sm btn-link text-primary text-decoration-none fw-semibold p-0">
             Pay a bill
           </Link>
@@ -373,7 +377,7 @@ export default function WalletsView() {
           ) : (
             <DataTable
               columns={['Biller', 'Customer Ref', 'Amount', 'Status', 'Date']}
-              rows={billItems}
+              rows={billItems ? billItems.filter((b) => inDateRange(b.created_at, billDates)) : null}
               emptyIcon="device-mobile"
               emptyTitle="No bill payments yet"
               emptyHint="Utilities, airtime, and electricity bills will show here."

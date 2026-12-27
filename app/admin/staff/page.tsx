@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { api, listOf } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { Card, EmptyState, Modal, MoreActions, PageHeader, AvatarInitials } from '@/components/ui';
+import { DateRangeFilter } from '@/components/DateRangeFilter';
+import { DateRange, EMPTY_DATE_RANGE, appendDateParams, inDateRange } from '@/lib/dateFilter';
 import { useToast } from '@/components/Toast';
 import { StaffOperationsAnalyticsView } from '@/components/admin/staff/StaffOperationsAnalyticsView';
 
@@ -37,6 +39,7 @@ export default function AdminStaffPage() {
   const [departmentFilter, setDepartmentFilter] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [dateRange, setDateRange] = useState<DateRange>(EMPTY_DATE_RANGE);
 
   // Role Edit Modal
   const [roleEditStaff, setRoleEditStaff] = useState<StaffRecord | null>(null);
@@ -48,8 +51,11 @@ export default function AdminStaffPage() {
   const loadStaff = useCallback(() => {
     setLoading(true);
     setLoadError(null);
+    const params = new URLSearchParams();
+    appendDateParams(params, dateRange);
+    const qs = params.toString();
     api
-      .get('/admin/staff')
+      .get(`/admin/staff${qs ? `?${qs}` : ''}`)
       .then((res: any) => {
         const items = listOf<any>(res, 'staff', 'items').map((s: any) => ({
           ...s,
@@ -68,7 +74,7 @@ export default function AdminStaffPage() {
         toast('error', msg);
       })
       .finally(() => setLoading(false));
-  }, [toast]);
+  }, [dateRange, toast]);
 
   useEffect(() => {
     loadStaff();
@@ -79,6 +85,7 @@ export default function AdminStaffPage() {
       if (departmentFilter && s.department !== departmentFilter) return false;
       if (roleFilter && !(s.roles || []).includes(roleFilter)) return false;
       if (statusFilter && s.status !== statusFilter) return false;
+      if (!inDateRange(s.created_at || s.last_login_at, dateRange)) return false;
 
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -91,7 +98,7 @@ export default function AdminStaffPage() {
       }
       return true;
     });
-  }, [staffList, departmentFilter, roleFilter, statusFilter, searchQuery]);
+  }, [staffList, departmentFilter, roleFilter, statusFilter, dateRange, searchQuery]);
 
   const departments = useMemo(() => {
     const set = new Set<string>();
@@ -248,8 +255,13 @@ export default function AdminStaffPage() {
               </select>
             </div>
 
-            <div className="col-6 col-lg-1 text-end">
-              {(searchQuery || departmentFilter || roleFilter || statusFilter) && (
+            <div className="col-12 col-lg-auto d-flex align-items-center gap-2 flex-wrap">
+              <DateRangeFilter
+                value={dateRange}
+                ariaLabel="Filter staff by date"
+                onChange={setDateRange}
+              />
+              {(searchQuery || departmentFilter || roleFilter || statusFilter || dateRange.from || dateRange.to) && (
                 <button
                   type="button"
                   className="btn btn-sm btn-link text-decoration-none text-muted p-0 fs-12"
@@ -258,6 +270,7 @@ export default function AdminStaffPage() {
                     setDepartmentFilter('');
                     setRoleFilter('');
                     setStatusFilter('');
+                    setDateRange(EMPTY_DATE_RANGE);
                   }}
                 >
                   Reset

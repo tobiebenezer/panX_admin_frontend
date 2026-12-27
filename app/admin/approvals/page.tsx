@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { api, listOf } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { Modal, PageHeader } from '@/components/ui';
+import { DateRangeFilter } from '@/components/DateRangeFilter';
+import { DateRange, EMPTY_DATE_RANGE, appendDateParams, inDateRange } from '@/lib/dateFilter';
 import { useToast } from '@/components/Toast';
 import { useUser } from '@/lib/auth';
 import { InternalNotesDrawer } from '@/components/admin/InternalNotesDrawer';
@@ -50,6 +52,7 @@ export default function AdminApprovalsPage() {
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
   const [status, setStatus] = useState<Status>('PENDING');
   const [query, setQuery] = useState('');
+  const [dateRange, setDateRange] = useState<DateRange>(EMPTY_DATE_RANGE);
   const [selected, setSelected] = useState<ApprovalRequest | null>(null);
   const [notes, setNotes] = useState<ApprovalRequest | null>(null);
   const [reason, setReason] = useState('');
@@ -66,11 +69,13 @@ export default function AdminApprovalsPage() {
     let active = true;
     setLoading(true);
     setError('');
-    api.get(`/admin/approvals?status=${status.toLowerCase()}&limit=50&offset=${offset}`)
+    const params = new URLSearchParams({ status: status.toLowerCase(), limit: '50', offset: String(offset) });
+    appendDateParams(params, dateRange);
+    api.get(`/admin/approvals?${params.toString()}`)
       .then(res => {
         if (!active) return;
         const rows = listOf<Record<string, any>>(res, 'items', 'approvals').map(normalize)
-          .filter(item => item.status === status);
+          .filter(item => item.status === status && inDateRange(item.created_at, dateRange));
         setApprovals(rows);
         setTotal(res.total ?? rows.length);
         if (!opened.current) {
@@ -82,7 +87,7 @@ export default function AdminApprovalsPage() {
       .catch(() => { if (active) setError('Could not load requests. Refresh to try again.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [status, revision, offset]);
+  }, [status, revision, offset, dateRange]);
 
   function close() {
     setSelected(null);
@@ -127,6 +132,11 @@ export default function AdminApprovalsPage() {
               }}>{value.toLowerCase()}</button>
             ))}
           </div>
+          <DateRangeFilter
+            value={dateRange}
+            ariaLabel="Filter approvals by date"
+            onChange={(next) => { setOffset(0); setDateRange(next); }}
+          />
           <input type="search" className="form-control approval-search" aria-label="Search requests on this page"
             placeholder="Search by requester email, action, or ID" value={query} onChange={e => setQuery(e.target.value)} />
         </div>

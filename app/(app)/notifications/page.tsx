@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, listOf } from '@/lib/api';
 import { PageHeader, Card, Skeleton, EmptyState, ErrorState } from '@/components/ui';
+import { DateRangeFilter } from '@/components/DateRangeFilter';
+import { DateRange, EMPTY_DATE_RANGE, appendDateParams, inDateRange } from '@/lib/dateFilter';
 import { useToast } from '@/components/Toast';
 import { fmtDate } from '@/lib/format';
 
@@ -44,6 +46,7 @@ export default function NotificationsPage() {
   const [hasMore, setHasMore] = useState(false);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [category, setCategory] = useState('');
+  const [dateRange, setDateRange] = useState<DateRange>(EMPTY_DATE_RANGE);
   const offsetRef = useRef(0);
 
   const fetchPage = useCallback(
@@ -56,8 +59,11 @@ export default function NotificationsPage() {
         params.set('offset', String(nextOffset));
         if (unreadOnly) params.set('unread_only', 'true');
         if (category) params.set('category', category);
+        appendDateParams(params, dateRange);
         const data: any = await api.get(`/notifications?${params.toString()}`);
-        const rows = listOf<Notif>(data, 'notifications', 'items', 'data');
+        const rows = listOf<Notif>(data, 'notifications', 'items', 'data').filter((n) =>
+          inDateRange(n.created_at, dateRange)
+        );
         setItems((prev) => (append ? [...prev, ...rows] : rows));
         setHasMore(!!data.has_more);
         setError(null);
@@ -70,7 +76,7 @@ export default function NotificationsPage() {
         offsetRef.current = nextOffset + PAGE_SIZE;
       }
     },
-    [unreadOnly, category, toast]
+    [unreadOnly, category, dateRange, toast]
   );
 
   useEffect(() => {
@@ -157,6 +163,9 @@ export default function NotificationsPage() {
               {String(c).replace(/_/g, ' ')}
             </button>
           ))}
+          <div className="ms-auto">
+            <DateRangeFilter value={dateRange} onChange={setDateRange} ariaLabel="Filter notifications by date" />
+          </div>
         </div>
         {loading ? (
           <div className="p-3">

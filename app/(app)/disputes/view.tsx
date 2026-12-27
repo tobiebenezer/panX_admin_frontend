@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, listOf } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { Card, DataTable, ErrorState, Modal, PageHeader, StatusPill } from '@/components/ui';
+import { DateRangeFilter } from '@/components/DateRangeFilter';
+import { DateRange, EMPTY_DATE_RANGE, inDateRange } from '@/lib/dateFilter';
 import { useToast } from '@/components/Toast';
 
 type Row = Record<string, any>;
@@ -21,6 +23,7 @@ const EMPTY_FORM = { transaction_id: '', reason: 'missing_funds', description: '
 export default function DisputesView() {
   const { toast } = useToast();
   const [rows, setRows] = useState<Row[] | null>(null);
+  const [dateRange, setDateRange] = useState<DateRange>(EMPTY_DATE_RANGE);
   const [error, setError] = useState<unknown>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -71,13 +74,18 @@ export default function DisputesView() {
         }
       />
 
-      <Card title="Dispute History" className="shadow-sm border-0" bodyClassName="p-0">
+      <Card
+        title="Dispute History"
+        className="shadow-sm border-0"
+        bodyClassName="p-0"
+        actions={<DateRangeFilter value={dateRange} onChange={setDateRange} ariaLabel="Filter disputes by date" />}
+      >
         {error ? (
           <ErrorState error={error} />
         ) : (
           <DataTable
             columns={['Reference', 'Transaction', 'Reason', 'Status', 'Opened']}
-            rows={rows}
+            rows={rows ? rows.filter((d) => inDateRange(d.created_at, dateRange)) : null}
             emptyIcon="ti-scale"
             emptyTitle="No disputes yet"
             emptyHint="File a dispute if something looks wrong with a transaction."

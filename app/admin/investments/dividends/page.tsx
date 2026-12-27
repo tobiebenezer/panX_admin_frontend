@@ -3,6 +3,8 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { api, listOf } from '@/lib/api';
 import { PageHeader, Modal } from '@/components/ui';
+import { DateRangeFilter } from '@/components/DateRangeFilter';
+import { DateRange, EMPTY_DATE_RANGE, inDateRange } from '@/lib/dateFilter';
 import { fmtMoney, fmtNum, fmtDate } from '@/lib/format';
 import { useToast } from '@/components/Toast';
 import {
@@ -48,6 +50,7 @@ export default function DividendProcessingPage() {
   const [corpActions, setCorpActions] = useState<CorporateActionNotice[]>(INITIAL_CORPORATE_ACTIONS);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | ConsoleDividendAction['status']>('ALL');
+  const [dateRange, setDateRange] = useState<DateRange>(EMPTY_DATE_RANGE);
   const [syncing, setSyncing] = useState(false);
 
   const loadDividends = useCallback(() => {
@@ -107,9 +110,9 @@ export default function DividendProcessingPage() {
         d.id.toLowerCase().includes(search.toLowerCase()) ||
         (d.walletBatchRef && d.walletBatchRef.toLowerCase().includes(search.toLowerCase()));
       const matchStatus = statusFilter === 'ALL' || d.status === statusFilter;
-      return matchSearch && matchStatus;
+      return matchSearch && matchStatus && inDateRange(d.paymentDate || d.recordDate, dateRange);
     });
-  }, [dividends, search, statusFilter]);
+  }, [dividends, search, statusFilter, dateRange]);
 
   const handleOpenResolve = (div: ConsoleDividendAction) => {
     setResolveModal({
@@ -195,6 +198,9 @@ export default function DividendProcessingPage() {
                 <option value="EXPECTED">Expected</option>
                 <option value="MATCH_FAILED">Match Failed (Action Required)</option>
               </select>
+            </div>
+            <div className="col-12 col-md-auto mt-2">
+              <DateRangeFilter value={dateRange} onChange={setDateRange} ariaLabel="Filter dividends by date" />
             </div>
             <div className="col-6 col-md-3 text-end">
               <span className="badge bg-light text-muted border px-3 py-2">

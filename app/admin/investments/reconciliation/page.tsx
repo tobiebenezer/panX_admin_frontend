@@ -3,19 +3,66 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { api, listOf } from '@/lib/api';
 import { PageHeader, Modal } from '@/components/ui';
+import { DateRangeFilter } from '@/components/DateRangeFilter';
+import { DateRange, EMPTY_DATE_RANGE, inDateRange } from '@/lib/dateFilter';
 import { fmtMoney, fmtNum } from '@/lib/format';
 import { useToast } from '@/components/Toast';
 import { INITIAL_RECONCILIATION, HoldingReconciliationRow, BrokerPartnerId } from '@/lib/investmentConsoleData';
 
 export default function HoldingsReconciliationPage() {
   const { toast } = useToast();
-  const [reconciliation, setReconciliation] = useState<HoldingReconciliationRow[]>(INITIAL_RECONCILIATION);
-  React.useEffect(() => {
+  const isMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+  const [reconciliation, setReconciliation] = useState<HoldingReconciliationRow[]>(isMock ? INITIAL_RECONCILIATION : []);
+  const [reconError, setReconError] = useState<string | null>(null);
+  const loadReconciliation = useCallback(() => {
+    setReconError(null);
+    api
+      .get('/admin/investments/reconciliation/runs')
+      .then((res: any) => {
+        const runs = listOf<any>(res, 'runs', 'items');
+        if (runs.length > 0) {
+          setReconciliation(
+            runs.map((r: any, idx: number) => ({
+              id: String(r.id || `REC-${idx + 1}`),
+              ticker: r.symbol || r.ticker || '—',
+              customerName: r.broker_name || 'Custody sweep',
+              customerId: r.broker_account_id || '',
+              brokerPartner: (r.broker_partner || 'DRIVEWEALTH_US') as BrokerPartnerId,
+              ourQty: Number(r.internal_quantity ?? 0),
+              brokerQty: Number(r.broker_quantity ?? 0),
+              qtyGap: Number(r.quantity_discrepancy ?? 0),
+              ourCash: Number(r.internal_cash ?? 0),
+              brokerCash: Number(r.broker_cash ?? 0),
+              cashGap: Number(r.cash_discrepancy ?? 0),
+              status: (String(r.status || 'OPEN').toUpperCase() as HoldingReconciliationRow['status']),
+              owner: r.initiated_by || 'System',
+              ageDays: r.created_at ? Math.max(0, Math.floor((Date.now() - Date.parse(r.created_at)) / 86400000)) : 0,
+              lastAuditedAt: r.updated_at || r.created_at || new Date().toISOString(),
+            }))
+          );
+        } else if (isMock) {
+          setReconciliation(INITIAL_RECONCILIATION);
+        } else {
+          setReconciliation([]);
+        }
+      })
+      .catch((err: any) => {
+        if (isMock) setReconciliation(INITIAL_RECONCILIATION);
+        else {
+          setReconciliation([]);
+          setReconError(err?.payload?.error || err?.message || 'Could not load reconciliation runs');
+        }
+      });
+  }, [isMock]);
+
+  useEffect(() => {
+    loadReconciliation();
     if (new URLSearchParams(location.search).get('open') === '1') setStatusFilter('OPEN');
-  }, []);
+  }, [loadReconciliation]);
   const [search, setSearch] = useState('');
   const [brokerFilter, setBrokerFilter] = useState<'ALL' | BrokerPartnerId>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'OPEN' | HoldingReconciliationRow['status']>('ALL');
+  const [dateRange, setDateRange] = useState<DateRange>(EMPTY_DATE_RANGE);
   const [runningSweep, setRunningSweep] = useState(false);
 
   const handleRunSweep = async () => {
@@ -59,9 +106,9 @@ export default function HoldingsReconciliationPage() {
         r.owner.toLowerCase().includes(search.toLowerCase());
       const matchBroker = brokerFilter === 'ALL' || r.brokerPartner === brokerFilter;
       const matchStatus = statusFilter === 'OPEN' ? r.status !== 'RESOLVED' : statusFilter === 'ALL' || r.status === statusFilter;
-      return matchSearch && matchBroker && matchStatus;
+      return matchSearch && matchBroker && matchStatus && inDateRange(r.lastAuditedAt, dateRange);
     });
-  }, [reconciliation, search, brokerFilter, statusFilter]);
+  }, [reconciliation, search, brokerFilter, statusFilter, dateRange]);
 
   const handleOpenCorrection = (row: HoldingReconciliationRow) => {
     setCorrectionModal({
@@ -120,7 +167,13 @@ export default function HoldingsReconciliationPage() {
         }
       />
 
-      <p className="text-muted">Sample records · Corrections are simulated</p>
+      <p className="text-muted">{isMock ? 'Sample records · Corrections are simulated' : 'Live broker reconciliation runs'}</p>
+      {reconError && !isMock && (
+        <div className="customers-error mb-3" role="alert">
+          <span>{reconError}</span>
+          <button type="button" className="btn btn-sm btn-outline-danger" onClick={loadReconciliation}>Retry</button>
+        </div>
+      )}
       <div className="card border-0 shadow-sm mb-4">
         <div className="card-body p-3">
           <div className="row g-2 align-items-center">
@@ -162,6 +215,9 @@ export default function HoldingsReconciliationPage() {
                 <option value="CORRECTION_REQUESTED">Correction Requested</option>
                 <option value="RESOLVED">Resolved</option>
               </select>
+            </div>
+            <div className="col-12 col-md-auto mt-2">
+              <DateRangeFilter value={dateRange} onChange={setDateRange} ariaLabel="Filter reconciliation records by date" />
             </div>
             <div className="col-12 col-md-2 text-end">
               <span className="badge bg-light text-muted border px-3 py-2">

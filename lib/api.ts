@@ -131,6 +131,190 @@ function resolveDummyFallback(path: string, method: string = 'GET', body?: unkno
     const userId = cleanPath.split('/')[3];
     return { disabled: true, user_id: userId, removed_methods: 1 };
   }
+  if (cleanPath === '/admin/notifications/delivery-summary') {
+    return { queued: 4, sent: 128, delivered: 1240, failed: 2, dead_letter: 0 };
+  }
+  if (cleanPath === '/admin/notifications/broadcasts') {
+    const bKey = 'demo.adminBroadcasts';
+    const all: any[] = JSON.parse(sessionStorage.getItem(bKey) || '[]');
+    const qs = new URLSearchParams(path.includes('?') ? path.split('?')[1] : '');
+    const fromRaw = qs.get('from');
+    const toRaw = qs.get('to');
+    const fromTs = fromRaw ? Date.parse(fromRaw) : NaN;
+    const toTs = toRaw ? Date.parse(toRaw) : NaN;
+    const items = all.filter((item) => {
+      const ts = Date.parse(item.created_at || '');
+      if (!Number.isNaN(fromTs) && (Number.isNaN(ts) || ts < fromTs)) return false;
+      if (!Number.isNaN(toTs) && (Number.isNaN(ts) || ts > toTs)) return false;
+      return true;
+    });
+    const limit = Math.max(1, Number(qs.get('limit') || 10));
+    const offset = Math.max(0, Number(qs.get('offset') || 0));
+    return { items: items.slice(offset, offset + limit), total: items.length, limit, offset };
+  }
+  if (cleanPath === '/admin/notifications/broadcast' && m === 'POST' && body && typeof body === 'object') {
+    const bKey = 'demo.adminBroadcasts';
+    const p = body as any;
+    const channels: string[] = Array.isArray(p.channels) ? p.channels : ['email', 'in_app'];
+    const recipients = p.target_mode === 'single_email' ? 1 : 48;
+    const record = {
+      broadcast_id: `BC-${Date.now()}`,
+      title: p.title || 'Announcement',
+      subject: p.subject || p.title || 'Announcement',
+      body: p.body || '',
+      category: p.category || 'product',
+      channels,
+      target_summary: p.target_mode === 'single_email' ? p.recipient_email : `Segment: ${p.segment || 'all_active'}`,
+      recipients_targeted: recipients,
+      email_queued: channels.includes('email') ? recipients : 0,
+      in_app_created: channels.includes('in_app') ? recipients : 0,
+      cta_label: p.cta_label || '',
+      cta_url: p.cta_url || '',
+      created_at: new Date().toISOString(),
+    };
+    const existing = JSON.parse(sessionStorage.getItem(bKey) || '[]');
+    sessionStorage.setItem(bKey, JSON.stringify([record, ...existing].slice(0, 50)));
+    return record;
+  }
+  if (cleanPath === '/admin/notifications/banners' || cleanPath.startsWith('/admin/notifications/banners/')) {
+    const bnKey = 'demo.adminBanners';
+    const now = Date.now();
+    const seeded = [
+      {
+        id: '00000000-0000-4000-8000-000000000001',
+        title: 'Upstream banking rail maintenance',
+        message: 'Intermittent delays expected for NGN local bank payouts between 01:00 and 03:00 UTC on Sunday.',
+        target_audience: 'ngn_payouts',
+        severity: 'maintenance',
+        status: 'active',
+        cta_label: 'View status',
+        cta_url: 'https://kobotap.com/status',
+        created_at: new Date(now - 3600_000 * 2).toISOString(),
+        updated_at: new Date(now - 3600_000 * 2).toISOString(),
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000002',
+        title: 'US stock market hours notice',
+        message: 'NYSE and NASDAQ trading hours adjusted to 14:30 to 21:00 West Africa Time.',
+        target_audience: 'us_equities',
+        severity: 'info',
+        status: 'active',
+        cta_label: '',
+        cta_url: '',
+        created_at: new Date(now - 3600_000 * 14).toISOString(),
+        updated_at: new Date(now - 3600_000 * 14).toISOString(),
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000003',
+        title: 'Verify identity for higher FX limits',
+        message: 'Complete BVN and ID verification to raise your daily international transfer limit.',
+        target_audience: 'basic',
+        severity: 'info',
+        status: 'active',
+        cta_label: 'Complete verification',
+        cta_url: '/kyc',
+        created_at: new Date(now - 86400_000 * 1).toISOString(),
+        updated_at: new Date(now - 86400_000 * 1).toISOString(),
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000004',
+        title: 'Scheduled card processor review',
+        message: 'USD card top-ups may take up to 5 minutes during Tuesday night maintenance.',
+        target_audience: 'all_active',
+        severity: 'warning',
+        status: 'scheduled',
+        cta_label: '',
+        cta_url: '',
+        created_at: new Date(now - 86400_000 * 2).toISOString(),
+        updated_at: new Date(now - 86400_000 * 2).toISOString(),
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000005',
+        title: 'Business invoice settlements live',
+        message: 'Business accounts can now settle GBP and EUR vendor payouts directly from wallet balances.',
+        target_audience: 'business',
+        severity: 'info',
+        status: 'active',
+        cta_label: 'Open exchange',
+        cta_url: '/exchange',
+        created_at: new Date(now - 86400_000 * 4).toISOString(),
+        updated_at: new Date(now - 86400_000 * 4).toISOString(),
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000006',
+        title: 'Previous weekend NIP window complete',
+        message: 'All queued local bank transfers from last weekend have settled.',
+        target_audience: 'ngn_payouts',
+        severity: 'maintenance',
+        status: 'expired',
+        cta_label: '',
+        cta_url: '',
+        created_at: new Date(now - 86400_000 * 7).toISOString(),
+        updated_at: new Date(now - 86400_000 * 6).toISOString(),
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000007',
+        title: 'Holiday market closure advisory',
+        message: 'US equities settlement resumes on the next business day.',
+        target_audience: 'us_equities',
+        severity: 'info',
+        status: 'expired',
+        cta_label: '',
+        cta_url: '',
+        created_at: new Date(now - 86400_000 * 12).toISOString(),
+        updated_at: new Date(now - 86400_000 * 10).toISOString(),
+      },
+    ];
+    const banners: any[] = JSON.parse(sessionStorage.getItem(bnKey) || 'null') || seeded;
+    if (cleanPath === '/admin/notifications/banners' && m === 'GET') {
+      const qs = new URLSearchParams(path.includes('?') ? path.split('?')[1] : '');
+      const status = (qs.get('status') || '').toLowerCase();
+      const fromRaw = qs.get('from');
+      const toRaw = qs.get('to');
+      const fromTs = fromRaw ? Date.parse(fromRaw) : NaN;
+      const toTs = toRaw ? Date.parse(toRaw) : NaN;
+      const limit = Math.max(1, Number(qs.get('limit') || 6));
+      const offset = Math.max(0, Number(qs.get('offset') || 0));
+      const filtered = banners.filter((b) => {
+        if (status && b.status !== status) return false;
+        const ts = Date.parse(b.created_at || '');
+        if (!Number.isNaN(fromTs) && (Number.isNaN(ts) || ts < fromTs)) return false;
+        if (!Number.isNaN(toTs) && (Number.isNaN(ts) || ts > toTs)) return false;
+        return true;
+      });
+      return { items: filtered.slice(offset, offset + limit), total: filtered.length, limit, offset };
+    }
+    if (cleanPath === '/admin/notifications/banners' && m === 'POST' && body && typeof body === 'object') {
+      const p = body as any;
+      const nowIso = new Date().toISOString();
+      const created = {
+        id: `00000000-0000-4000-8000-${String(Date.now()).slice(-12)}`,
+        title: p.title || 'Banner',
+        message: p.message || '',
+        target_audience: p.target_audience || 'all_active',
+        severity: p.severity || 'info',
+        status: p.status || 'active',
+        cta_label: p.cta_label || '',
+        cta_url: p.cta_url || '',
+        created_at: nowIso,
+        updated_at: nowIso,
+      };
+      sessionStorage.setItem(bnKey, JSON.stringify([created, ...banners]));
+      return created;
+    }
+    if (/^\/admin\/notifications\/banners\/[^/]+\/status$/.test(cleanPath) && m === 'PATCH' && body && typeof body === 'object') {
+      const bannerId = cleanPath.split('/')[4];
+      const nextStatus = (body as any).status || 'expired';
+      const next = banners.map((b) => (b.id === bannerId ? { ...b, status: nextStatus, updated_at: new Date().toISOString() } : b));
+      sessionStorage.setItem(bnKey, JSON.stringify(next));
+      return next.find((b) => b.id === bannerId) || { id: bannerId, status: nextStatus };
+    }
+    if (/^\/admin\/notifications\/banners\/[^/]+$/.test(cleanPath) && m === 'DELETE') {
+      const bannerId = cleanPath.split('/')[4];
+      sessionStorage.setItem(bnKey, JSON.stringify(banners.filter((b) => b.id !== bannerId)));
+      return null;
+    }
+  }
   if (cleanPath === '/admin/corridors/payout-routing' || cleanPath === '/admin/corridors/payout-routing/history') {
     const sKey = 'demo.payoutRoutingSettings';
     const hKey = 'demo.payoutRoutingHistory';

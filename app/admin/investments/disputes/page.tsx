@@ -2,6 +2,8 @@
 
 import React, { useState, useMemo } from 'react';
 import { PageHeader, Modal } from '@/components/ui';
+import { DateRangeFilter } from '@/components/DateRangeFilter';
+import { DateRange, EMPTY_DATE_RANGE, inDateRange } from '@/lib/dateFilter';
 import { fmtMoney, fmtDate } from '@/lib/format';
 import { useToast } from '@/components/Toast';
 import { INITIAL_DISPUTES, DisputeRecord } from '@/lib/investmentConsoleData';
@@ -15,6 +17,7 @@ export default function InvestmentDisputesPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'OPEN' | DisputeRecord['status']>('ALL');
   const [itemFilter, setItemFilter] = useState<'ALL' | 'OPEN' | DisputeRecord['relatedItem']>('ALL');
+  const [dateRange, setDateRange] = useState<DateRange>(EMPTY_DATE_RANGE);
 
   // New Dispute Modal
   const [newModalOpen, setNewModalOpen] = useState(false);
@@ -34,9 +37,9 @@ export default function InvestmentDisputesPage() {
         (d.brokerRef && d.brokerRef.toLowerCase().includes(search.toLowerCase()));
       const matchStatus = statusFilter === 'OPEN' ? ['UNDER_REVIEW', 'NEW'].includes(d.status) : statusFilter === 'ALL' || d.status === statusFilter;
       const matchItem = itemFilter === 'ALL' || d.relatedItem === itemFilter;
-      return matchSearch && matchStatus && matchItem;
+      return matchSearch && matchStatus && matchItem && inDateRange(d.createdAt, dateRange);
     });
-  }, [disputes, search, statusFilter, itemFilter]);
+  }, [disputes, search, statusFilter, itemFilter, dateRange]);
 
   const handleResolveDispute = (id: string, outcome: 'REFUND_APPROVED' | 'REJECTED') => {
     setDisputes((prev) =>
@@ -138,6 +141,9 @@ export default function InvestmentDisputesPage() {
                 <option value="REFUND_APPROVED">Refund Approved</option>
                 <option value="REJECTED">Rejected</option>
               </select>
+            </div>
+            <div className="col-12 col-md-auto mt-2">
+              <DateRangeFilter value={dateRange} onChange={setDateRange} ariaLabel="Filter investment disputes by date" />
             </div>
             <div className="col-12 col-md-2 text-end">
               <span className="badge bg-light text-muted border px-3 py-2">

@@ -5,11 +5,14 @@ import Link from 'next/link';
 import { api, listOf } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { Card, DataTable, ErrorState, Modal, PageHeader, StatusPill } from '@/components/ui';
+import { DateRangeFilter } from '@/components/DateRangeFilter';
+import { DateRange, EMPTY_DATE_RANGE, appendDateParams, inDateRange } from '@/lib/dateFilter';
 import { useToast } from '@/components/Toast';
 
 export default function StalledTransactionsPage() {
   const { toast } = useToast();
   const [stalled, setStalled] = useState<any[] | null>(null);
+  const [dateRange, setDateRange] = useState<DateRange>(EMPTY_DATE_RANGE);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
@@ -22,10 +25,15 @@ export default function StalledTransactionsPage() {
   const opened = useRef(false);
   const loadStalled = useCallback(() => {
     setLoading(true);
+    const params = new URLSearchParams();
+    appendDateParams(params, dateRange);
+    const qs = params.toString();
     api
-      .get('/admin/transactions/stalled')
+      .get(`/admin/transactions/stalled${qs ? `?${qs}` : ''}`)
       .then((res: any) => {
-        const rows = listOf(res, 'transactions', 'items');
+        const rows = listOf(res, 'transactions', 'items').filter((row: any) =>
+          inDateRange(row.updated_at || row.created_at, dateRange)
+        );
         setStalled(rows);
         if (!opened.current) {
           opened.current = true;
@@ -40,7 +48,7 @@ export default function StalledTransactionsPage() {
         toast('error', err.message || 'Could not load stalled queue');
       })
       .finally(() => setLoading(false));
-  }, [toast]);
+  }, [dateRange, toast]);
 
   useEffect(() => {
     loadStalled();
@@ -84,6 +92,9 @@ export default function StalledTransactionsPage() {
       />
 
       <Card className="shadow-sm border-0">
+        <div className="mb-3">
+          <DateRangeFilter value={dateRange} onChange={setDateRange} ariaLabel="Filter stalled payments by date" />
+        </div>
         {error ? (
           <ErrorState error={error} />
         ) : (

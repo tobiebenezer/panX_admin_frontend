@@ -6,6 +6,8 @@ import { fmtMoney, fmtDate } from '@/lib/format';
 import { useToast } from '@/components/Toast';
 import { api, listOf } from '@/lib/api';
 import { InternalNotesDrawer } from '@/components/admin/InternalNotesDrawer';
+import { DateRangeFilter } from '@/components/DateRangeFilter';
+import { DateRange, EMPTY_DATE_RANGE, inDateRange } from '@/lib/dateFilter';
 
 interface ReconException {
   id: string;
@@ -80,6 +82,7 @@ export default function ReconciliationPage() {
   const [exceptions, setExceptions] = useState<ReconException[]>(SAMPLE_EXCEPTIONS);
   const [reconRuns, setReconRuns] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState<'exceptions' | 'records' | 'stalled'>('exceptions');
+  const [dateRange, setDateRange] = useState<DateRange>(EMPTY_DATE_RANGE);
   const [selectedException, setSelectedException] = useState<ReconException | null>(null);
   const [runningBatch, setRunningBatch] = useState(false);
 
@@ -249,6 +252,9 @@ export default function ReconciliationPage() {
         </div>
 
         <div className="card-body p-4">
+          <div className="mb-3">
+            <DateRangeFilter value={dateRange} onChange={setDateRange} ariaLabel="Filter reconciliation records by date" />
+          </div>
           {activeTab === 'exceptions' && (
             <div className="table-responsive">
               <table className="table table-hover align-middle mb-0 fs-13">
@@ -264,7 +270,7 @@ export default function ReconciliationPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {exceptions.map((ex) => (
+                  {exceptions.filter((ex) => inDateRange(ex.internalTime, dateRange)).map((ex) => (
                     <tr key={ex.id}>
                       <td>
                         <span className="badge bg-danger-subtle text-danger font-monospace fs-11">{ex.id}</span>
@@ -367,7 +373,7 @@ export default function ReconciliationPage() {
 
           {activeTab === 'records' && (
             <div className="row g-3">
-              {exceptions.map((ex) => (
+              {exceptions.filter((ex) => inDateRange(ex.internalTime, dateRange)).map((ex) => (
                 <div key={ex.id} className="col-12">
                   <div className="card border rounded-3 p-3 bg-light-subtle">
                     <div className="d-flex align-items-center justify-content-between mb-3 border-bottom pb-2">

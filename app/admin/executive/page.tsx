@@ -1,9 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { api } from '@/lib/api';
 import { useUser } from '@/lib/auth';
-import { Modal, PageHeader } from '@/components/ui';
+import { Modal } from '@/components/ui';
+import { DateRangeFilter } from '@/components/DateRangeFilter';
+import { DateRange, EMPTY_DATE_RANGE, appendDateParams } from '@/lib/dateFilter';
 
 interface DefinitionModalState {
   title: string;
@@ -11,469 +14,539 @@ interface DefinitionModalState {
   source: string;
 }
 
+const TARGETS = [
+  { label: 'Settled volume', value: '$14.82M / $20M', pct: 74 },
+  { label: 'Active customers', value: '18,490 / 20,000', pct: 92 },
+  { label: 'Investment custody AUM', value: '$1.82M / $2.5M', pct: 73 },
+];
+
+const REVENUE_STREAMS = [
+  {
+    name: 'Corridor FX spread',
+    detail: 'NGN to USD, NGN to GBP, KES to NGN',
+    gross: '$218,400',
+    cost: '$34,100',
+    margin: '$184,300',
+    pct: '84.4%',
+  },
+  {
+    name: 'Investment commissions',
+    detail: 'US equities (DriveWealth) and NGX shares',
+    gross: '$74,200',
+    cost: '$16,500',
+    margin: '$57,700',
+    pct: '77.8%',
+  },
+  {
+    name: 'Treasury cash interest',
+    detail: 'Overnight yield on settlement float',
+    gross: '$32,150',
+    cost: '$0',
+    margin: '$32,150',
+    pct: '100%',
+  },
+  {
+    name: 'Dividend FX processing',
+    detail: 'Corporate action distribution withholding',
+    gross: '$11,800',
+    cost: '$2,100',
+    margin: '$9,700',
+    pct: '82.2%',
+  },
+  {
+    name: 'Fiat payout and withdrawal fees',
+    detail: 'Bank NIP rails and mobile money',
+    gross: '$18,400',
+    cost: '$9,200',
+    margin: '$9,200',
+    pct: '50.0%',
+  },
+];
+
+const CUSTODIANS = [
+  {
+    name: 'Access Bank Plc',
+    detail: 'Segregated NGN settlement trust',
+    currency: 'NGN',
+    balance: '₦4,210,500,000',
+    runway: '18.4 days',
+    warn: false,
+  },
+  {
+    name: 'DriveWealth LLC',
+    detail: 'US brokerage omnibus cash',
+    currency: 'USD',
+    balance: '$1,820,400',
+    runway: '14.1 days',
+    warn: false,
+  },
+  {
+    name: 'Flutterwave prefund float',
+    detail: 'NIP outbound payout rail',
+    currency: 'NGN',
+    balance: '₦840,000,000',
+    runway: '6.8 days',
+    warn: true,
+  },
+  {
+    name: 'YellowCard crypto custody',
+    detail: 'USDT and USDC settlement',
+    currency: 'USDT',
+    balance: '1,240,000',
+    runway: '22.0 days',
+    warn: false,
+  },
+];
+
+const FUNNEL_STAGES = [
+  { label: 'Registered', count: '24,910', share: '100%', pct: 100 },
+  { label: 'Verified', count: '18,490', share: '74.2%', pct: 74.2 },
+  { label: 'Funded wallet', count: '15,120', share: '60.7%', pct: 60.7 },
+  { label: 'Traded stocks', count: '6,840', share: '27.5%', pct: 27.5 },
+];
+
+const RISK_ITEMS = [
+  { label: 'Open AML alerts', value: '4 pending review', tone: 'warn' as const },
+  { label: 'Upcoming regulatory filings', value: '2 due (CBN and SEC)', tone: 'neutral' as const },
+  { label: 'Connected providers', value: '6 of 6 operational', tone: 'ok' as const },
+  { label: 'Platform limit exceptions', value: '0 active overrides', tone: 'neutral' as const },
+];
+
 export default function ExecutiveStakeholderPage() {
   const [definition, setDefinition] = useState<DefinitionModalState | null>(null);
+  const [dateRange, setDateRange] = useState<DateRange>(EMPTY_DATE_RANGE);
+  const [controlData, setControlData] = useState<Record<string, any> | null>(null);
+  const [opsMetrics, setOpsMetrics] = useState<Record<string, any> | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [boardCommentary, setBoardCommentary] = useState(
-    'Strong month-on-month growth across NGN ➔ USD and NGN ➔ GBP corridors (+24.2%). Nigerian cross-border retail volume remains resilient. US Stock brokerage integration with DriveWealth reached $1.8M in aggregate retail custody holdings. Prefunding buffer at Flutterwave maintained above 14 days runway.'
+    'Strong month-on-month growth across NGN to USD and NGN to GBP corridors (+24.2%). Nigerian cross-border retail volume remains resilient. US stock brokerage integration with DriveWealth reached $1.8M in aggregate retail custody holdings. Prefunding buffer at Flutterwave maintained above 14 days runway.'
   );
   const [notice, setNotice] = useState('');
   const { user } = useUser();
   const draftKey = `kobotap:board:2026-Q3:${user?.id ?? 'local'}`;
+  const isMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+
+  const loadExecutiveData = useCallback((range: DateRange) => {
+    setLoading(true);
+    setFetchError(null);
+    const params = new URLSearchParams();
+    appendDateParams(params, range);
+    const qs = params.toString();
+    let firstErr: string | null = null;
+    const capture = (err: any) => {
+      if (!firstErr) firstErr = err?.payload?.error || err?.message || 'Could not load live executive metrics';
+      return null;
+    };
+    Promise.all([
+      api.get('/admin/control-dashboard').catch(capture),
+      api.get(`/admin/business-operations/metrics${qs ? `?${qs}` : ''}`).catch(capture),
+    ])
+      .then(([dash, metrics]) => {
+        if (dash) setControlData(dash);
+        if (metrics) setOpsMetrics(metrics);
+        if (!dash && !metrics && firstErr) setFetchError(firstErr);
+      })
+      .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    loadExecutiveData(dateRange);
+  }, [dateRange, loadExecutiveData]);
+
   useEffect(() => {
     try {
       const saved = localStorage.getItem(draftKey);
       if (saved !== null) setBoardCommentary(saved);
-    } catch { setNotice('Browser storage is unavailable.'); }
+    } catch {
+      setNotice('Browser storage is unavailable.');
+    }
   }, [draftKey]);
 
-  const openDefinition = (title: string, definition: string, source: string) => {
-    setDefinition({
-      title,
-      definition,
-      source,
-    });
+  const openDefinition = (title: string, text: string, source: string) => {
+    setDefinition({ title, definition: text, source });
   };
 
-  const handleExportPDF = () => {
-    window.print();
+  const handleSaveDraft = () => {
+    try {
+      localStorage.setItem(draftKey, boardCommentary);
+      setNotice('Draft saved in this browser.');
+    } catch {
+      setNotice('Could not save the draft in this browser.');
+    }
   };
+
+  const liveRiskItems = controlData
+    ? [
+        {
+          label: 'Open AML alerts',
+          value: `${Number(controlData.open_aml_alerts ?? 0)} open`,
+          tone: (Number(controlData.open_aml_alerts ?? 0) > 0 ? 'warn' : 'ok') as 'warn' | 'ok' | 'neutral',
+        },
+        {
+          label: 'Pending KYC reviews',
+          value: `${Number(controlData.pending_kyc_reviews ?? 0)} pending`,
+          tone: (Number(controlData.pending_kyc_reviews ?? 0) > 0 ? 'warn' : 'ok') as 'warn' | 'ok' | 'neutral',
+        },
+        {
+          label: 'Providers down',
+          value: `${Number(controlData.providers_down ?? 0)} down`,
+          tone: (Number(controlData.providers_down ?? 0) > 0 ? 'warn' : 'ok') as 'warn' | 'ok' | 'neutral',
+        },
+        {
+          label: 'Active kill switches',
+          value: `${Number(controlData.active_kill_switches ?? 0)} active`,
+          tone: (Number(controlData.active_kill_switches ?? 0) > 0 ? 'warn' : 'neutral') as 'warn' | 'ok' | 'neutral',
+        },
+      ]
+    : RISK_ITEMS;
+
+  const hasLiveVolume = opsMetrics && opsMetrics.transaction_volume !== undefined && opsMetrics.transaction_volume !== null;
+  const settledVolumeDisplay = hasLiveVolume
+    ? `${opsMetrics.currency || 'USD'} ${Number(opsMetrics.transaction_volume).toLocaleString()}`
+    : '$14,820,400';
+  const netRevenueDisplay = hasLiveVolume && opsMetrics.gross_margin !== undefined
+    ? `${opsMetrics.currency || 'USD'} ${Number(opsMetrics.gross_margin).toLocaleString()}`
+    : '$342,850';
 
   return (
-    <div className="desk board-report">
-      <PageHeader title="Executive report" subtitle="Q3 2026 sample report" actions={
-        <button type="button" className="btn btn-outline-secondary" onClick={handleExportPDF}>Print or save PDF</button>
-      } />
+    <div className="exec-desk board-report">
+      <header className="exec-head">
+        <div className="exec-head-meta">
+          <h1>Executive report</h1>
+          <p className="exec-period">
+            {controlData || hasLiveVolume
+              ? 'Live summary metrics (detailed breakdowns below are Q3 2026 baseline samples)'
+              : isMock
+              ? 'Q3 2026 sample report'
+              : 'Q3 2026 baseline report'}
+          </p>
+        </div>
+        <div className="d-flex align-items-center gap-2 flex-wrap">
+          <DateRangeFilter
+            value={dateRange}
+            ariaLabel="Filter executive metrics by date"
+            onChange={setDateRange}
+          />
+          <button
+            type="button"
+            className="btn btn-outline-secondary btn-sm"
+            disabled={loading}
+            onClick={() => loadExecutiveData(dateRange)}
+          >
+            {loading ? 'Refreshing...' : 'Refresh'}
+          </button>
+          <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => window.print()}>
+            Print or save PDF
+          </button>
+        </div>
+      </header>
+      {fetchError && !isMock && (
+        <div className="customers-error" role="alert">
+          <span>{fetchError}</span>
+          <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => loadExecutiveData(dateRange)}>
+            Retry
+          </button>
+        </div>
+      )}
 
-      {/* Top Scorecard Tiles with "Definition on Tap" */}
-      <div className="row g-3 mb-4">
-        {/* Gross Cleared Volume */}
-        <div className="col-xl-3 col-md-6">
-          <div className="card border-0 shadow-sm rounded-3 h-100 p-3">
-            <div className="d-flex align-items-center justify-content-between mb-2">
-              <span className="text-muted fs-13 fw-medium">Settled volume</span>
-              <button
-                type="button"
-                className="btn btn-link p-0 text-muted"
-                title="View definition"
-                onClick={() =>
-                  openDefinition(
-                    'Settled volume',
-                    'The cumulative face value of all fiat and crypto transfers, stock orders, and bill payments successfully executed through the exchange core within the selected timeframe. Excludes canceled, reversed, or refunded legs.',
-                    'Core Ledger Settlement Engine'
-                  )
-                }
-              >
-                <i className="ti ti-help-circle fs-16 text-primary" />
-              </button>
-            </div>
-            <h3 className="fw-bold fs-24 text-dark mb-1">$14,820,400</h3>
-            <div className="d-flex align-items-center gap-2 fs-12">
-              <span className="text-success fw-semibold">
-                <i className="ti ti-arrow-up-right" /> +18.4%
-              </span>
-              <span className="text-muted">vs previous period</span>
-            </div>
+      <section className="exec-scorecard" aria-label="Quarterly summary metrics">
+        <div className="exec-lead">
+          <div className="exec-metric-head">
+            <span className="exec-metric-label">Settled volume</span>
+            <button
+              type="button"
+              className="exec-def-btn"
+              aria-label="Settled volume definition"
+              onClick={() =>
+                openDefinition(
+                  'Settled volume',
+                  'The cumulative face value of all fiat and crypto transfers, stock orders, and bill payments successfully executed through the exchange core within the selected timeframe. Excludes canceled, reversed, or refunded legs.',
+                  'Core ledger settlement engine'
+                )
+              }
+            >
+              <i className="ti ti-help-circle" aria-hidden="true" />
+            </button>
           </div>
+          <p className="exec-lead-value">{settledVolumeDisplay}</p>
+          <p className="exec-metric-note">
+            {hasLiveVolume
+              ? `${Number(opsMetrics.transaction_count ?? 0).toLocaleString()} settled transactions`
+              : '+18.4% vs previous period'}
+          </p>
         </div>
 
-        {/* Realised Revenue */}
-        <div className="col-xl-3 col-md-6">
-          <div className="card border-0 shadow-sm rounded-3 h-100 p-3">
-            <div className="d-flex align-items-center justify-content-between mb-2">
-              <span className="text-muted fs-13 fw-medium">Net revenue</span>
+        <div className="exec-sub-grid">
+          <div className="exec-sub-cell">
+            <div className="exec-metric-head">
+              <span className="exec-metric-label">Net revenue</span>
               <button
-                aria-label="Net revenue definition"
                 type="button"
-                className="btn btn-link p-0 text-muted"
+                className="exec-def-btn"
+                aria-label="Net revenue definition"
                 onClick={() =>
                   openDefinition(
                     'Net revenue',
                     'Actual cash revenue captured from FX spreads, retail brokerage trading commissions, fiat withdrawal fees, and dividend processing fees, net of provider interchange expenses.',
-                    'Treasury General Ledger (Booked vs Realised)'
+                    'Treasury general ledger'
                   )
                 }
               >
-                <i className="ti ti-help-circle fs-16 text-primary" />
+                <i className="ti ti-help-circle" aria-hidden="true" />
               </button>
             </div>
-            <h3 className="fw-bold fs-24 text-dark mb-1">$342,850</h3>
-            <div className="d-flex align-items-center gap-2 fs-12">
-              <span className="text-success fw-semibold">
-                <i className="ti ti-arrow-up-right" /> +22.1%
-              </span>
-              <span className="badge bg-success-subtle text-success py-0 px-2">2.31% Net Take Rate</span>
-            </div>
+            <p className="exec-sub-value">{netRevenueDisplay}</p>
+            <p className="exec-metric-note">
+              {hasLiveVolume ? 'Live gross margin' : '+22.1%, 2.31% net take rate'}
+            </p>
           </div>
-        </div>
 
-        {/* Active Transacting Customers */}
-        <div className="col-xl-3 col-md-6">
-          <div className="card border-0 shadow-sm rounded-3 h-100 p-3">
-            <div className="d-flex align-items-center justify-content-between mb-2">
-              <span className="text-muted fs-13 fw-medium">Active customers</span>
+          <div className="exec-sub-cell">
+            <div className="exec-metric-head">
+              <span className="exec-metric-label">Active customers</span>
               <button
-                aria-label="Active customers definition"
                 type="button"
-                className="btn btn-link p-0 text-muted"
+                className="exec-def-btn"
+                aria-label="Active customers definition"
                 onClick={() =>
                   openDefinition(
                     'Active customers',
-                    'Distinct retail and institutional accounts that completed at least one funded transaction (wallet deposit, exchange swap, stock buy/sell, or bill payment) in the rolling window.',
-                    'Customer Identity & Ledger Metrics'
+                    'Distinct retail and institutional accounts that completed at least one funded transaction (wallet deposit, exchange swap, stock buy or sell, or bill payment) in the rolling window.',
+                    'Customer identity and ledger metrics'
                   )
                 }
               >
-                <i className="ti ti-help-circle fs-16 text-primary" />
+                <i className="ti ti-help-circle" aria-hidden="true" />
               </button>
             </div>
-            <h3 className="fw-bold fs-24 text-dark mb-1">18,490</h3>
-            <div className="d-flex align-items-center gap-2 fs-12">
-              <span className="text-success fw-semibold">
-                <i className="ti ti-arrow-up-right" /> +1,410 new
-              </span>
-              <span className="text-muted">74.2% Verification Conversion</span>
-            </div>
+            <p className="exec-sub-value">18,490</p>
+            <p className="exec-metric-note">+1,410 new</p>
           </div>
-        </div>
 
-        {/* Operational SLA & Success Rate */}
-        <div className="col-xl-3 col-md-6">
-          <div className="card border-0 shadow-sm rounded-3 h-100 p-3">
-            <div className="d-flex align-items-center justify-content-between mb-2">
-              <span className="text-muted fs-13 fw-medium">Payment success rate</span>
+          <div className="exec-sub-cell">
+            <div className="exec-metric-head">
+              <span className="exec-metric-label">Payment success rate</span>
               <button
-                aria-label="Payout success definition"
                 type="button"
-                className="btn btn-link p-0 text-muted"
+                className="exec-def-btn"
+                aria-label="Payment success rate definition"
                 onClick={() =>
                   openDefinition(
-                    'Payment success rate & Mean Time to Deliver',
-                    'The proportion of initiating user payouts and settlements that reach terminal COMPLETED status without human intervention or failure. Average delivery time measures timestamp delta from user quote acceptance to destination provider confirmation.',
-                    'Platform Observability Engine'
+                    'Payment success rate',
+                    'The proportion of initiating user payouts and settlements that reach terminal completed status without human intervention or failure. Average delivery time measures the delta from quote acceptance to destination provider confirmation.',
+                    'Platform observability engine'
                   )
                 }
               >
-                <i className="ti ti-help-circle fs-16 text-primary" />
+                <i className="ti ti-help-circle" aria-hidden="true" />
               </button>
             </div>
-            <h3 className="fw-bold fs-24 text-dark mb-1">99.42%</h3>
-            <div className="d-flex align-items-center gap-2 fs-12">
-              <span className="badge bg-primary-subtle text-primary py-0 px-2">Avg 4.8m Delivery</span>
-              <span className="text-muted">0 Open P1 Incidents</span>
-            </div>
+            <p className="exec-sub-value">99.42%</p>
+            <p className="exec-metric-note is-muted">4.8m average delivery</p>
           </div>
         </div>
-      </div>
-
-      {/* Target Progress Bar Tracker */}
-      <div className="card border-0 shadow-sm rounded-3 p-4 mb-4">
-        <div className="d-flex align-items-center justify-content-between mb-3">
-          <div>
-            <h6 className="fw-bold fs-15 text-dark m-0">Quarterly targets</h6>
-          </div>
-          <span className="badge bg-primary-subtle text-primary px-3 py-1 fs-12 fw-bold">78% Target Attainment</span>
-        </div>
-
-        <div className="row g-4">
-          <div className="col-md-4">
-            <div className="d-flex justify-content-between fs-13 mb-1">
-              <span className="text-muted">Quarterly Volume Target ($20M)</span>
-              <span className="fw-bold text-dark">$14.82M (74%)</span>
-            </div>
-            <div className="progress" style={{ height: 8 }}>
-              <div className="progress-bar bg-primary" role="progressbar" style={{ width: '74%' }} />
-            </div>
-          </div>
-          <div className="col-md-4">
-            <div className="d-flex justify-content-between fs-13 mb-1">
-              <span className="text-muted">Active Customer Target (20,000)</span>
-              <span className="fw-bold text-dark">18,490 (92%)</span>
-            </div>
-            <div className="progress" style={{ height: 8 }}>
-              <div className="progress-bar bg-success" role="progressbar" style={{ width: '92%' }} />
-            </div>
-          </div>
-          <div className="col-md-4">
-            <div className="d-flex justify-content-between fs-13 mb-1">
-              <span className="text-muted">Investment Custody AUM ($2.5M)</span>
-              <span className="fw-bold text-dark">$1.82M (73%)</span>
-            </div>
-            <div className="progress" style={{ height: 8 }}>
-              <div className="progress-bar bg-info" role="progressbar" style={{ width: '73%' }} />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Section 6.2 Deep Dive Grids */}
-      <div className="row g-4 mb-4">
-        {/* Revenue Streams & Unit Economics */}
-        <div className="col-lg-6">
-          <div className="card border-0 shadow-sm rounded-3 h-100 p-4">
-            <div className="d-flex align-items-center justify-content-between mb-3">
-              <div>
-                <h6 className="fw-bold fs-15 text-dark m-0">Revenue and costs</h6>
-                <small className="text-muted fs-12">Net margin captured per product channel</small>
-              </div>
-            </div>
-
-            <div className="table-responsive">
-              <table className="table table-hover align-middle mb-0 fs-13">
-                <thead className="table-light fs-12 text-muted">
-                  <tr>
-                    <th>Revenue Stream</th>
-                    <th>Booked Gross</th>
-                    <th>Provider Cost</th>
-                    <th className="text-end">Net Margin</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>
-                      <div className="fw-semibold text-dark">Corridor FX Conversion Spread</div>
-                      <small className="text-muted">NGN ➔ USD, NGN ➔ GBP, KES ➔ NGN</small>
-                    </td>
-                    <td>$218,400</td>
-                    <td className="text-muted">$34,100</td>
-                    <td className="text-end fw-bold text-success">$184,300 (84.4%)</td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <div className="fw-semibold text-dark">Investments Trading Commissions</div>
-                      <small className="text-muted">US Equities (DriveWealth) & NGX Shares</small>
-                    </td>
-                    <td>$74,200</td>
-                    <td className="text-muted">$16,500</td>
-                    <td className="text-end fw-bold text-success">$57,700 (77.8%)</td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <div className="fw-semibold text-dark">Treasury Cash Interest</div>
-                      <small className="text-muted">Overnight Yield on Settlement Float</small>
-                    </td>
-                    <td>$32,150</td>
-                    <td className="text-muted">$0</td>
-                    <td className="text-end fw-bold text-success">$32,150 (100%)</td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <div className="fw-semibold text-dark">Dividend FX Processing</div>
-                      <small className="text-muted">Corporate Action distribution withholding</small>
-                    </td>
-                    <td>$11,800</td>
-                    <td className="text-muted">$2,100</td>
-                    <td className="text-end fw-bold text-success">$9,700 (82.2%)</td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <div className="fw-semibold text-dark">Fiat Payout & Withdrawal Fees</div>
-                      <small className="text-muted">Bank NIP rails & Mobile Money</small>
-                    </td>
-                    <td>$18,400</td>
-                    <td className="text-muted">$9,200</td>
-                    <td className="text-end fw-bold text-success">$9,200 (50.0%)</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-
-        {/* Cash & Treasury Liquidity Buffer */}
-        <div className="col-lg-6">
-          <div className="card border-0 shadow-sm rounded-3 h-100 p-4">
-            <div className="d-flex align-items-center justify-content-between mb-3">
-              <div>
-                <h6 className="fw-bold fs-15 text-dark m-0">Treasury and customer funds</h6>
-                <small className="text-muted fs-12">Regulatory reserve segregation & provider runways</small>
-              </div>
-              <span className="badge bg-success-subtle text-success fs-11">100% Backed Reserves</span>
-            </div>
-
-            <div className="alert alert-light border py-2 px-3 fs-12 mb-3 rounded d-flex align-items-center justify-content-between">
-              <span className="text-muted">Customer Funds Held in Segregated Trust:</span>
-              <span className="fw-bold text-dark font-monospace">$8,450,120 (100% Owed to Customers)</span>
-            </div>
-
-            <div className="table-responsive">
-              <table className="table table-hover align-middle mb-0 fs-13">
-                <thead className="table-light fs-12 text-muted">
-                  <tr>
-                    <th>Custodian / Account</th>
-                    <th>Currency</th>
-                    <th>Balance</th>
-                    <th className="text-end">Prefunding Runway</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>
-                      <div className="fw-semibold text-dark">Access Bank Plc (Settlement Trust)</div>
-                      <small className="text-muted">Segregated NGN Float</small>
-                    </td>
-                    <td><span className="badge bg-light text-dark border">NGN</span></td>
-                    <td className="font-monospace">₦4,210,500,000</td>
-                    <td className="text-end text-success fw-bold">18.4 Days</td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <div className="fw-semibold text-dark">DriveWealth LLC (Omnibus Cash)</div>
-                      <small className="text-muted">US Brokerage Clearing</small>
-                    </td>
-                    <td><span className="badge bg-light text-dark border">USD</span></td>
-                    <td className="font-monospace">$1,820,400</td>
-                    <td className="text-end text-success fw-bold">14.1 Days</td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <div className="fw-semibold text-dark">Flutterwave Prefund Float</div>
-                      <small className="text-muted">NIP Outbound Payout Rail</small>
-                    </td>
-                    <td><span className="badge bg-light text-dark border">NGN</span></td>
-                    <td className="font-monospace">₦840,000,000</td>
-                    <td className="text-end text-warning fw-bold">6.8 Days</td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <div className="fw-semibold text-dark">YellowCard Crypto Custody</div>
-                      <small className="text-muted">USDT / USDC Settlement</small>
-                    </td>
-                    <td><span className="badge bg-light text-dark border">USDT</span></td>
-                    <td className="font-monospace">1,240,000 USDT</td>
-                    <td className="text-end text-success fw-bold">22.0 Days</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Cohorts & Risk Snapshot */}
-      <div className="row g-4 mb-4">
-        {/* Growth & Cohorts */}
-        <div className="col-lg-7">
-          <div className="card border-0 shadow-sm rounded-3 h-100 p-4">
-            <div className="d-flex align-items-center justify-content-between mb-3">
-              <div>
-                <h6 className="fw-bold fs-15 text-dark m-0">Customer retention</h6>
-                <small className="text-muted fs-12">Customer milestones</small>
-              </div>
-              <span className="badge bg-light text-muted border">Funnel Velocity</span>
-            </div>
-
-            <div className="d-flex flex-column gap-3 mb-2">
-              <div>
-                <div className="d-flex justify-content-between fs-13 mb-1">
-                  <span className="text-muted">Registered</span>
-                  <span className="fw-semibold text-dark">24,910 (100%)</span>
-                </div>
-                <div className="progress" style={{ height: 6 }}>
-                  <div className="progress-bar bg-secondary" style={{ width: '100%' }} />
-                </div>
-              </div>
-              <div>
-                <div className="d-flex justify-content-between fs-13 mb-1">
-                  <span className="text-muted">Verified</span>
-                  <span className="fw-semibold text-dark">18,490 (74.2%)</span>
-                </div>
-                <div className="progress" style={{ height: 6 }}>
-                  <div className="progress-bar bg-info" style={{ width: '74.2%' }} />
-                </div>
-              </div>
-              <div>
-                <div className="d-flex justify-content-between fs-13 mb-1">
-                  <span className="text-muted">Funded wallet</span>
-                  <span className="fw-semibold text-dark">15,120 (60.7%)</span>
-                </div>
-                <div className="progress" style={{ height: 6 }}>
-                  <div className="progress-bar bg-primary" style={{ width: '60.7%' }} />
-                </div>
-              </div>
-              <div>
-                <div className="d-flex justify-content-between fs-13 mb-1">
-                  <span className="text-muted">Traded stocks</span>
-                  <span className="fw-semibold text-dark">6,840 (27.5%)</span>
-                </div>
-                <div className="progress" style={{ height: 6 }}>
-                  <div className="progress-bar bg-success" style={{ width: '27.5%' }} />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Risk and compliance (Counts only, zero PII) */}
-        <div className="col-lg-5">
-          <div className="card border-0 shadow-sm rounded-3 h-100 p-4">
-            <div className="d-flex align-items-center justify-content-between mb-3">
-              <div>
-                <h6 className="fw-bold fs-15 text-dark m-0">Risk and compliance</h6>
-                <small className="text-muted fs-12">Counts only · No customer personal data</small>
-              </div>
-              <Link href="/admin/compliance" className="btn btn-sm btn-outline-primary py-0 px-2 fs-12">
-                Compliance
-              </Link>
-            </div>
-
-            <div className="d-flex flex-column gap-3">
-              <div className="d-flex align-items-center justify-content-between p-2 rounded bg-light">
-                <div className="d-flex align-items-center gap-2">
-                  <i className="ti ti-flag-3 text-warning fs-18" />
-                  <span className="fs-13 text-dark">Open AML Automated Alerts</span>
-                </div>
-                <span className="badge bg-warning text-dark fs-12 fw-bold">4 Pending Review</span>
-              </div>
-
-              <div className="d-flex align-items-center justify-content-between p-2 rounded bg-light">
-                <div className="d-flex align-items-center gap-2">
-                  <i className="ti ti-calendar-due text-info fs-18" />
-                  <span className="fs-13 text-dark">Upcoming Regulatory Filings</span>
-                </div>
-                <span className="badge bg-info-subtle text-info fs-12 fw-bold">2 Due (CBN & SEC)</span>
-              </div>
-
-              <div className="d-flex align-items-center justify-content-between p-2 rounded bg-light">
-                <div className="d-flex align-items-center gap-2">
-                  <i className="ti ti-activity-heartbeat text-success fs-18" />
-                  <span className="fs-13 text-dark">Connected Provider Health</span>
-                </div>
-                <span className="badge bg-success-subtle text-success fs-12 fw-bold">6 / 6 Operational</span>
-              </div>
-
-              <div className="d-flex align-items-center justify-content-between p-2 rounded bg-light">
-                <div className="d-flex align-items-center gap-2">
-                  <i className="ti ti-shield-alert text-danger fs-18" />
-                  <span className="fs-13 text-dark">Platform Limit Exceptions</span>
-                </div>
-                <span className="badge bg-secondary-subtle text-dark fs-12 fw-bold">0 Active Overrides</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <section className="card p-4">
-        <div className="ops-heading">
-          <label htmlFor="commentary" className="fw-semibold">Board commentary</label>
-          <button type="button" className="btn btn-primary" onClick={() => {
-            try {
-              localStorage.setItem(draftKey, boardCommentary);
-              setNotice('Draft saved in this browser.');
-            } catch {
-              setNotice('Could not save the draft in this browser.');
-            }
-          }}>Save draft</button>
-        </div>
-        {notice && <p role="status">{notice}</p>}
-        <textarea id="commentary" className="form-control" rows={5} value={boardCommentary}
-          onChange={event => { setBoardCommentary(event.target.value); setNotice(''); }} />
-        <p className="d-none d-print-block" style={{whiteSpace: 'pre-wrap'}}>{boardCommentary}</p>
       </section>
-      {definition && <Modal title={definition.title} open onClose={() => setDefinition(null)}>
-        <p>{definition.definition}</p>
-        <span className="text-muted">Source: {definition.source}</span>
-      </Modal>}
+
+      <section className="exec-sheet">
+        <div className="exec-sheet-head">
+          <h2>Quarterly targets</h2>
+          <span className="exec-sheet-meta">78% overall attainment</span>
+        </div>
+        <div className="exec-sheet-body">
+          <div className="exec-targets">
+            {TARGETS.map((target) => (
+              <div key={target.label}>
+                <div className="exec-target-top">
+                  <span className="exec-target-label">{target.label}</span>
+                  <span className="exec-target-val">{target.value}</span>
+                </div>
+                <div className="exec-bar">
+                  <div
+                    className="exec-bar-fill"
+                    role="progressbar"
+                    aria-label={`${target.label} progress`}
+                    aria-valuenow={target.pct}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    style={{ width: `${target.pct}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <div className="exec-grid-2">
+        <section className="exec-sheet">
+          <div className="exec-sheet-head">
+            <h2>Revenue and costs</h2>
+          </div>
+          <div className="exec-table-wrap">
+            <table className="exec-table">
+              <thead>
+                <tr>
+                  <th>Stream</th>
+                  <th className="is-num">Gross</th>
+                  <th className="is-num">Provider cost</th>
+                  <th className="is-num">Net margin</th>
+                </tr>
+              </thead>
+              <tbody>
+                {REVENUE_STREAMS.map((row) => (
+                  <tr key={row.name}>
+                    <td>
+                      <div className="exec-row-title">{row.name}</div>
+                      <div className="exec-row-sub">{row.detail}</div>
+                    </td>
+                    <td className="is-num">{row.gross}</td>
+                    <td className="is-num">{row.cost}</td>
+                    <td className="is-num">
+                      <span className="exec-val-ok">{row.margin}</span>
+                      <span className="exec-margin-pct">{row.pct}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="exec-sheet">
+          <div className="exec-sheet-head">
+            <h2>Treasury and customer funds</h2>
+          </div>
+          <div className="exec-reserve-strip">
+            <span className="exec-reserve-label">Customer funds in segregated trust (100% owed)</span>
+            <span className="exec-reserve-val">$8,450,120</span>
+          </div>
+          <div className="exec-table-wrap">
+            <table className="exec-table">
+              <thead>
+                <tr>
+                  <th>Custodian</th>
+                  <th>Currency</th>
+                  <th className="is-num">Balance</th>
+                  <th className="is-num">Runway</th>
+                </tr>
+              </thead>
+              <tbody>
+                {CUSTODIANS.map((row) => (
+                  <tr key={row.name}>
+                    <td>
+                      <div className="exec-row-title">{row.name}</div>
+                      <div className="exec-row-sub">{row.detail}</div>
+                    </td>
+                    <td>{row.currency}</td>
+                    <td className="is-num">{row.balance}</td>
+                    <td className="is-num">
+                      <span className={row.warn ? 'exec-val-warn' : 'exec-val-ok'}>{row.runway}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <div className="exec-grid-split">
+        <section className="exec-sheet">
+          <div className="exec-sheet-head">
+            <h2>Customer retention</h2>
+          </div>
+          <div className="exec-sheet-body">
+            <div className="exec-funnel">
+              {FUNNEL_STAGES.map((stage) => (
+                <div key={stage.label}>
+                  <div className="exec-funnel-head">
+                    <span className="exec-target-label">{stage.label}</span>
+                    <div className="exec-funnel-stats">
+                      <span className="exec-funnel-count">{stage.count}</span>
+                      <span className="exec-funnel-share">{stage.share}</span>
+                    </div>
+                  </div>
+                  <div className="exec-bar">
+                    <div
+                      className="exec-bar-fill"
+                      role="progressbar"
+                      aria-label={`${stage.label} conversion`}
+                      aria-valuenow={stage.pct}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      style={{ width: `${stage.pct}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="exec-sheet">
+          <div className="exec-sheet-head">
+            <h2>Risk and compliance</h2>
+            <Link href="/admin/compliance" className="exec-sheet-link">
+              Open compliance
+            </Link>
+          </div>
+          <div className="exec-risk-list">
+            {liveRiskItems.map((item) => (
+              <div key={item.label} className="exec-risk-row">
+                <span className="exec-risk-label">{item.label}</span>
+                <span
+                  className={
+                    item.tone === 'warn'
+                      ? 'exec-risk-val exec-val-warn'
+                      : item.tone === 'ok'
+                        ? 'exec-risk-val exec-val-ok'
+                        : 'exec-risk-val'
+                  }
+                >
+                  {item.value}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      <section className="exec-sheet">
+        <div className="exec-sheet-head">
+          <label htmlFor="commentary" className="exec-section-title">
+            Board commentary
+          </label>
+          <button type="button" className="btn btn-primary" onClick={handleSaveDraft}>
+            Save draft
+          </button>
+        </div>
+        <div className="exec-sheet-body">
+          {notice && (
+            <p className="exec-notice" role="status">
+              {notice}
+            </p>
+          )}
+          <textarea
+            id="commentary"
+            className="exec-commentary-area"
+            rows={4}
+            value={boardCommentary}
+            onChange={(event) => {
+              setBoardCommentary(event.target.value);
+              setNotice('');
+            }}
+          />
+          <p className="exec-print-commentary">{boardCommentary}</p>
+        </div>
+      </section>
+
+      {definition && (
+        <Modal title={definition.title} open onClose={() => setDefinition(null)}>
+          <p>{definition.definition}</p>
+          <span className="text-muted">Source: {definition.source}</span>
+        </Modal>
+      )}
     </div>
   );
 }

@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { api, listOf } from '@/lib/api';
 import { useToast } from '@/components/Toast';
 import { Modal } from '@/components/ui';
 import { InternalNotesDrawer } from '@/components/admin/InternalNotesDrawer';
@@ -25,8 +26,43 @@ const INITIAL_STAFF: StaffMember[] = [
 
 export default function PeopleOnCallPage() {
   const { toast } = useToast();
-  const [staff, setStaff] = useState<StaffMember[]>(INITIAL_STAFF);
+  const isMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+  const [staff, setStaff] = useState<StaffMember[]>(isMock ? INITIAL_STAFF : []);
+  const [loadingStaff, setLoadingStaff] = useState(false);
+  const [staffError, setStaffError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'directory' | 'on_call'>('directory');
+
+  const loadStaff = useCallback(() => {
+    setLoadingStaff(true);
+    setStaffError(null);
+    api
+      .get('/admin/staff')
+      .then((res: any) => {
+        const items = listOf<any>(res, 'staff', 'items').map((s: any) => ({
+          id: String(s.id),
+          name: s.full_name || s.email || 'Staff member',
+          email: s.email || '',
+          department: s.department || (Array.isArray(s.roles) && s.roles[0]) || 'Operations',
+          roles: Array.isArray(s.roles) ? s.roles : [],
+          isOnCall: Boolean(s.is_on_call),
+          status: (String(s.status || 'active').toUpperCase() === 'ACTIVE' ? 'ACTIVE' : 'SUSPENDED') as 'ACTIVE' | 'SUSPENDED',
+        }));
+        setStaff(items.length > 0 ? items : (isMock ? INITIAL_STAFF : []));
+      })
+      .catch((err: any) => {
+        if (isMock) {
+          setStaff(INITIAL_STAFF);
+        } else {
+          setStaff([]);
+          setStaffError(err?.payload?.error || err?.message || 'Could not load staff directory');
+        }
+      })
+      .finally(() => setLoadingStaff(false));
+  }, [isMock]);
+
+  useEffect(() => {
+    loadStaff();
+  }, [loadStaff]);
 
   // Role Edit Modal
   const [selectedStaff, setSelectedStaff] = useState<StaffMember | null>(null);
@@ -46,28 +82,37 @@ export default function PeopleOnCallPage() {
   // Notes drawer
   const [notesTarget, setNotesTarget] = useState<{ id: string; title: string } | null>(null);
 
-  const handleRoleSubmit = (e: React.FormEvent) => {
+  const handleRoleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedStaff || !roleReason.trim()) return;
-
-    setStaff((prev) =>
-      prev.map((s) => {
-        if (s.id === selectedStaff.id) {
-          const currentRoles = new Set(s.roles);
-          if (roleAction === 'add') {
-            currentRoles.add(roleToToggle);
-          } else {
-            currentRoles.delete(roleToToggle);
-          }
-          return { ...s, roles: Array.from(currentRoles) };
-        }
-        return s;
-      })
-    );
-
-    toast('success', `Role ${roleToToggle} ${roleAction === 'add' ? 'assigned to' : 'revoked from'} ${selectedStaff.name}`);
-    setSelectedStaff(null);
-    setRoleReason('');
+    try {
+      await api.post(`/admin/users/${encodeURIComponent(selectedStaff.id)}/roles/${roleAction === 'add' ? 'assign' : 'revoke'}`, {
+        role: roleToToggle,
+        reason: roleReason.trim(),
+      });
+      toast('success', `Role ${roleToToggle} ${roleAction === 'add' ? 'assigned to' : 'revoked from'} ${selectedStaff.name}`);
+      setSelectedStaff(null);
+      setRoleReason('');
+      loadStaff();
+    } catch (err: any) {
+      if (isMock) {
+        setStaff((prev) =>
+          prev.map((s) => {
+            if (s.id === selectedStaff.id) {
+              const currentRoles = new Set(s.roles);
+              if (roleAction === 'add') currentRoles.add(roleToToggle);
+              else currentRoles.delete(roleToToggle);
+              return { ...s, roles: Array.from(currentRoles) };
+            }
+            return s;
+          })
+        );
+        setSelectedStaff(null);
+        setRoleReason('');
+      } else {
+        toast('error', err?.payload?.error || err?.message || 'Could not update role');
+      }
+    }
   };
 
   const handleOnCallHandover = (e: React.FormEvent) => {
@@ -85,21 +130,34 @@ export default function PeopleOnCallPage() {
     setHandoverNote('');
   };
 
-  const handleToggleSuspend = (e: React.FormEvent) => {
+  const handleToggleSuspend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!suspendTarget) return;
 
     const nextStatus = suspendTarget.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
-    setStaff((prev) =>
-      prev.map((s) => (s.id === suspendTarget.id ? { ...s, status: nextStatus } : s))
-    );
-
-    toast(
-      nextStatus === 'SUSPENDED' ? 'warning' : 'success',
-      `Account ${suspendTarget.name} ${nextStatus === 'SUSPENDED' ? 'suspended' : 'reactivated'}`
-    );
-    setSuspendTarget(null);
-    setSuspendReason('');
+    try {
+      await api.post(`/admin/users/${encodeURIComponent(suspendTarget.id)}/status`, {
+        status: nextStatus.toLowerCase(),
+        reason: suspendReason.trim() || 'Administrative status update',
+      });
+      toast(
+        nextStatus === 'SUSPENDED' ? 'warning' : 'success',
+        `Account ${suspendTarget.name} ${nextStatus === 'SUSPENDED' ? 'suspended' : 'reactivated'}`
+      );
+      setSuspendTarget(null);
+      setSuspendReason('');
+      loadStaff();
+    } catch (err: any) {
+      if (isMock) {
+        setStaff((prev) =>
+          prev.map((s) => (s.id === suspendTarget.id ? { ...s, status: nextStatus } : s))
+        );
+        setSuspendTarget(null);
+        setSuspendReason('');
+      } else {
+        toast('error', err?.payload?.error || err?.message || 'Could not update staff status');
+      }
+    }
   };
 
   return (
@@ -111,6 +169,9 @@ export default function PeopleOnCallPage() {
         </div>
 
         <div className="d-flex align-items-center gap-2">
+          <button type="button" className="btn btn-outline-secondary btn-sm" disabled={loadingStaff} onClick={loadStaff}>
+            {loadingStaff ? 'Loading...' : 'Refresh'}
+          </button>
           {activeTab === 'on_call' && (
             <button
               type="button"
@@ -153,6 +214,12 @@ export default function PeopleOnCallPage() {
         </div>
 
         <div className="card-body p-4">
+          {staffError && !isMock && (
+            <div className="customers-error mb-3" role="alert">
+              <span>{staffError}</span>
+              <button type="button" className="btn btn-sm btn-outline-danger" onClick={loadStaff}>Retry</button>
+            </div>
+          )}
           {activeTab === 'directory' && (
             <div className="table-responsive">
               <table className="table table-hover align-middle mb-0 fs-13">

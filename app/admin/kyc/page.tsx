@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState, FormEvent } from 'react';
 import { api, getAccessToken, listOf } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { Card, DataTable, EmptyState, ErrorState, Modal, PageHeader, Skeleton, StatusPill } from '@/components/ui';
+import { DateRangeFilter } from '@/components/DateRangeFilter';
+import { DateRange, EMPTY_DATE_RANGE, inDateRange } from '@/lib/dateFilter';
 import { useToast } from '@/components/Toast';
 
 type TabName = 'applications' | 'alerts';
@@ -31,6 +33,7 @@ export default function AdminKycPage() {
   const { toast } = useToast();
 
   const [tab, setTab] = useState<TabName>('applications');
+  const [dateRange, setDateRange] = useState<DateRange>(EMPTY_DATE_RANGE);
   const [errors, setErrors] = useState<Partial<Record<TabName, unknown>>>({});
 
   const [dash, setDash] = useState<Record<string, any> | null>(null);
@@ -238,12 +241,15 @@ export default function AdminKycPage() {
       </ul>
 
       <Card title={TAB_TITLES[tab]} className="shadow-sm border-0" bodyClassName="pt-0">
+        <div className="mb-3 pt-2">
+          <DateRangeFilter value={dateRange} onChange={setDateRange} ariaLabel="Filter KYC and alerts by date" />
+        </div>
         {errors[tab] ? (
           <ErrorState error={errors[tab]} />
         ) : tab === 'applications' ? (
           <DataTable
             columns={['Applicant', 'Tier requested', 'Reviewer', 'Status', 'Submitted', '']}
-            rows={appRows}
+            rows={appRows ? appRows.filter((a: any) => inDateRange(a.submitted_at || a.created_at, dateRange)) : null}
             render={(a: any) => {
               const pending = /^(submitted|pending_review|in_review|under_review)/.test(String(a.status));
               const assigned = a.reviewer_id || a.assigned_to;
@@ -281,7 +287,7 @@ export default function AdminKycPage() {
         ) : (
           <DataTable
             columns={['Alert', 'Rule', 'Severity', 'Status', 'Detected', 'Actions']}
-            rows={alertRows}
+            rows={alertRows ? alertRows.filter((al: any) => inDateRange(al.detected_at || al.opened_at || al.created_at, dateRange)) : null}
             render={(al: any) => {
               const open = !/resolved|dismissed|closed/.test(String(al.status).toLowerCase());
               return [

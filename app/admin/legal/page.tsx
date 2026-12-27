@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { api, listOf } from '@/lib/api';
 import { useToast } from '@/components/Toast';
 import { Modal } from '@/components/ui';
 import { InternalNotesDrawer } from '@/components/admin/InternalNotesDrawer';
@@ -44,9 +45,56 @@ const INITIAL_AUDITOR_GRANTS: AuditorGrant[] = [
 
 export default function LegalGovernancePage() {
   const { toast } = useToast();
-  const [deadlines, setDeadlines] = useState<RegDeadline[]>(INITIAL_DEADLINES);
-  const [grants, setGrants] = useState<AuditorGrant[]>(INITIAL_AUDITOR_GRANTS);
+  const isMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+  const [deadlines, setDeadlines] = useState<RegDeadline[]>(isMock ? INITIAL_DEADLINES : []);
+  const [grants, setGrants] = useState<AuditorGrant[]>(isMock ? INITIAL_AUDITOR_GRANTS : []);
+  const [loadingLegal, setLoadingLegal] = useState(false);
+  const [legalError, setLegalError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'calendar' | 'policies' | 'auditor_access'>('calendar');
+
+  const loadLegal = useCallback(() => {
+    setLoadingLegal(true);
+    setLegalError(null);
+    let firstErr: string | null = null;
+    const capture = (err: any) => {
+      if (!firstErr) firstErr = err?.payload?.error || err?.message || 'Could not load regulatory obligations';
+      return null;
+    };
+    Promise.all([
+      api.get('/admin/regulatory/obligations').catch(capture),
+    ])
+      .then(([obRes]) => {
+        const items = listOf<any>(obRes, 'obligations', 'items');
+        if (items.length > 0) {
+          setDeadlines(
+            items.map((o: any, idx: number) => ({
+              id: String(o.id || `REG-${idx + 1}`),
+              regulator: o.jurisdiction || o.framework_code || o.regulator || 'Regulator',
+              filingTitle: o.title || o.name || o.obligation_code || 'Regulatory obligation',
+              dueDate: o.review_due_at
+                ? new Date(o.review_due_at).toLocaleDateString()
+                : o.due_date || o.next_due_at || 'Scheduled',
+              status: (String(o.status || 'PENDING').toUpperCase() === 'SUBMITTED'
+                ? 'SUBMITTED'
+                : String(o.status || '').toUpperCase() === 'PREPARED'
+                ? 'PREPARED'
+                : 'PENDING') as RegDeadline['status'],
+              responsibleLead: o.business_process || o.responsibility_mode || o.owner || 'Compliance',
+            }))
+          );
+        } else if (isMock) {
+          setDeadlines(INITIAL_DEADLINES);
+        } else {
+          setDeadlines([]);
+          if (firstErr) setLegalError(firstErr);
+        }
+      })
+      .finally(() => setLoadingLegal(false));
+  }, [isMock]);
+
+  useEffect(() => {
+    loadLegal();
+  }, [loadLegal]);
 
   // Submit Filing Modal
   const [recordFiling, setRecordFiling] = useState<RegDeadline | null>(null);
@@ -142,6 +190,9 @@ export default function LegalGovernancePage() {
         </div>
 
         <div className="d-flex align-items-center gap-2">
+          <button type="button" className="btn btn-outline-secondary btn-sm" disabled={loadingLegal} onClick={loadLegal}>
+            {loadingLegal ? 'Loading...' : 'Refresh'}
+          </button>
           {activeTab === 'calendar' && (
             <button
               type="button"
@@ -165,6 +216,15 @@ export default function LegalGovernancePage() {
           </Link>
         </div>
       </div>
+
+      {legalError && !isMock && (
+        <div className="customers-error mb-3" role="alert">
+          <span>{legalError}</span>
+          <button type="button" className="btn btn-sm btn-outline-danger" onClick={loadLegal}>
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="card border-0 shadow-sm rounded-3 mb-4">

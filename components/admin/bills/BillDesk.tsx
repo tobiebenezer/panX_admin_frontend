@@ -6,6 +6,8 @@ import { Suspense, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { fmtDate, fmtMoney } from '@/lib/format';
 import { StatusPill } from '@/components/ui';
+import { DateRangeFilter } from '@/components/DateRangeFilter';
+import { DateRange, EMPTY_DATE_RANGE, appendDateParams, inDateRange } from '@/lib/dateFilter';
 import { categories, demo, pageSize, Payment, Route, samples } from './data';
 import { BillDrawer } from './BillDrawer';
 
@@ -134,6 +136,7 @@ function Content({ view, params }: { view: View; params: Pick<URLSearchParams, '
   const [biller, setBiller] = useState(params.get('biller') || '');
   const [offset, setOffset] = useState(0);
   const [more, setMore] = useState(false);
+  const [dateRange, setDateRange] = useState<DateRange>(EMPTY_DATE_RANGE);
   const [recent, setRecent] = useState(params.get('recent') === '1');
   const currency = recent ? params.get('currency') || '' : '';
   const providers = [...new Set(routes.map((r) => r.provider))];
@@ -160,6 +163,7 @@ function Content({ view, params }: { view: View; params: Pick<URLSearchParams, '
         currency,
         recent: recent ? '1' : '',
       });
+      appendDateParams(filters, dateRange);
       const [catalog, result] = await Promise.all([
         mock ? { items: mock.routes } : api.get<{ items: Route[] }>('/admin/billers'),
         directory || mock ? null : api.get<{ items: Payment[]; more: boolean }>(`/admin/bill-payments?${filters}`),
@@ -184,6 +188,7 @@ function Content({ view, params }: { view: View; params: Pick<URLSearchParams, '
             (!provider || p.provider === provider) &&
             (!biller || p.biller_id === biller) &&
             (!currency || p.currency === currency) &&
+            inDateRange(p.created, dateRange) &&
             [p.id, p.reference, p.customer, route?.name, route?.code]
               .join(' ')
               .toLowerCase()
@@ -207,7 +212,7 @@ function Content({ view, params }: { view: View; params: Pick<URLSearchParams, '
     return () => {
       active = false;
     };
-  }, [directory, query, status, provider, biller, offset, revision, recent, currency]);
+  }, [directory, query, status, provider, biller, offset, revision, recent, currency, dateRange]);
 
   const filtered = routes.filter(
     (r) =>
@@ -253,6 +258,16 @@ function Content({ view, params }: { view: View; params: Pick<URLSearchParams, '
               setOffset(0);
             }}
           />
+          {!directory && (
+            <DateRangeFilter
+              value={dateRange}
+              ariaLabel="Filter bill payments by date"
+              onChange={(next) => {
+                setDateRange(next);
+                setOffset(0);
+              }}
+            />
+          )}
           {view === 'billers' && (
             <select
               className="form-select"

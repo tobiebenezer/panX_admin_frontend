@@ -146,14 +146,21 @@ export default function ControlPlanePage() {
   }, [fail]);
 
   const loadKillSwitches = useCallback(() => {
+    let firstErr: unknown = null;
+    const capture = (err: unknown) => {
+      if (!firstErr) firstErr = err;
+      return null;
+    };
     Promise.all([
-      api.get('/admin/kill-switches').catch(() => null),
-      api.get('/admin/circuit-breakers').catch(() => null),
+      api.get('/admin/kill-switches').catch(capture),
+      api.get('/admin/circuit-breakers').catch(capture),
     ]).then(([k, cb]) => {
       setKsManual(listOf(k, 'kill_switches', 'items'));
       setKsAuto(listOf(cb, 'circuit_breakers', 'items'));
+      if (firstErr && !k && !cb) fail('killswitches', firstErr);
+      else setErrors((p) => ({ ...p, killswitches: undefined }));
     });
-  }, []);
+  }, [fail]);
 
   const loadBreakers = useCallback(() => {
     api

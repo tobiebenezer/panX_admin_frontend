@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { api, listOf } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { Card, DataTable, EmptyState, Modal, MoreActions, PageHeader, StatusPill, PaginationControl } from '@/components/ui';
+import { DateRangeFilter } from '@/components/DateRangeFilter';
 import { useToast } from '@/components/Toast';
 
 interface SystemActivityLog {
@@ -310,36 +311,44 @@ export default function AdminAuditLogsPage() {
   }, [searchQuery, startDate, endDate, toast]);
 
   const loadPiiLogs = useCallback(() => {
-    try {
-      const stored = JSON.parse(localStorage.getItem('pae_pii_audit_trail') || '[]');
-      if (stored.length > 0) {
-        setPiiLogs(stored);
-      } else {
-        setPiiLogs([
-          {
-            id: 'AUD-884192',
-            timestamp: new Date(Date.now() - 30 * 60000).toISOString(),
-            staff: 'Aliko Adeleke (Superadmin)',
-            record: 'USR-9921',
-            field: 'BVN (Nigeria)',
-            reason: 'Compliance AML Review',
-            notes: 'Verified against NIBSS portal for Tier 3 verification clearance.',
-          },
-          {
-            id: 'AUD-884193',
-            timestamp: new Date(Date.now() - 240 * 60000).toISOString(),
-            staff: 'Fatima Kyari (Compliance)',
-            record: 'USR-9921',
-            field: 'RC Number (Corporate)',
-            reason: 'Corporate Entity Registration Check',
-            notes: 'Cross-referenced CAC company extract for Meridian Capital Partners.',
-          },
-        ]);
-      }
-    } catch {
-      setPiiLogs([]);
-    }
-  }, []);
+    const allowMock = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_MOCK === '1';
+    api
+      .get('/admin/compliance/privacy-access-logs?limit=100')
+      .then((res: any) => {
+        const remote = listOf(res, 'logs', 'items').map((l: any) => ({
+          id: l.id || '',
+          timestamp: l.occurred_at || l.created_at || new Date().toISOString(),
+          staff: l.actor_email || l.actor_id || 'Staff officer',
+          record: l.subject_user_id || l.resource_id || '—',
+          field: l.resource_type || l.action || 'PII access',
+          reason: l.purpose_code || l.outcome || 'Authorized review',
+          notes: l.ip_address || '',
+        }));
+        if (remote.length > 0) {
+          setPiiLogs(remote);
+          return;
+        }
+        if (allowMock) {
+          const stored = JSON.parse(localStorage.getItem('pae_pii_audit_trail') || '[]');
+          setPiiLogs(stored);
+        } else {
+          setPiiLogs([]);
+        }
+      })
+      .catch((err: any) => {
+        if (allowMock) {
+          try {
+            const stored = JSON.parse(localStorage.getItem('pae_pii_audit_trail') || '[]');
+            setPiiLogs(stored);
+          } catch {
+            setPiiLogs([]);
+          }
+        } else {
+          setPiiLogs([]);
+          toast('error', err?.payload?.error || err?.message || 'Could not load PII access logs');
+        }
+      });
+  }, [toast]);
 
   useEffect(() => {
     const timer = window.setTimeout(loadLogs, searchQuery.trim() ? 250 : 0);
@@ -575,25 +584,15 @@ export default function AdminAuditLogsPage() {
                 </select>
               </div>
 
-              <div className="col-6 col-lg-3">
-                <div className="input-group input-group-sm">
-                  <span className="input-group-text bg-white fs-11 text-muted">From</span>
-                  <input
-                    type="date"
-                    className="form-control fs-12 px-2"
-                    value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
-                    title="Start date"
-                  />
-                  <span className="input-group-text bg-white fs-11 text-muted">To</span>
-                  <input
-                    type="date"
-                    className="form-control fs-12 px-2"
-                    value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
-                    title="End date"
-                  />
-                </div>
+              <div className="col-12 col-lg-auto">
+                <DateRangeFilter
+                  value={{ from: startDate, to: endDate }}
+                  ariaLabel="Filter audit logs by date"
+                  onChange={(next) => {
+                    setStartDate(next.from);
+                    setEndDate(next.to);
+                  }}
+                />
               </div>
 
               <div className="col-6 col-lg-1 text-end">
