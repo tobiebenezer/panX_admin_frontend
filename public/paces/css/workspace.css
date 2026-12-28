@@ -1860,7 +1860,8 @@ html[data-bs-theme="dark"] .customer-perm-state.is-deny { color: #ff7c95; }
     padding: 0 !important;
     border: 0;
   }
-  .customers-table tbody td[data-label="Customer"] { grid-column: 1 / -1; }
+  .customers-table tbody td[data-label="Customer"],
+  .customers-table tbody td[data-label="Staff"] { grid-column: 1 / -1; }
   .customers-table tbody td[data-label="Contact"] { grid-column: 1 / -1; }
   .customers-table tbody td[data-label="Security"] { display: none; }
   .customers-table tbody td[data-label="Actions"] { grid-column: 1 / -1; text-align: left; }
